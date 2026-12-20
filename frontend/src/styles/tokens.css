@@ -1,0 +1,61 @@
+/*
+ * "Clear blue": white and cool-grey surfaces, slate ink, one blue accent.
+ * Text and background pairs target WCAG AA contrast. See docs/DESIGN.md.
+ */
+:root {
+  color-scheme: light;
+  --canvas: #f5f6f8;
+  --surface: #ffffff;
+  --raised: #ffffff;
+  --sunken: #eceef2;
+  --ink: #172033;
+  --muted: #545e70;
+  --line: #e2e5eb;
+  --line-strong: #848c9b;
+  --accent: #1f5fd1;
+  --accent-hover: #184dab;
+  --accent-ink: #ffffff;
+  --accent-soft: #e8f0fd;
+  --success: #146c3c;
+  --success-soft: #e0f3e8;
+  --warning: #855200;
+  --warning-soft: #fcefd2;
+  --danger: #b3261e;
+  --danger-soft: #fce7e5;
+  --violet: #6236b8;
+  --violet-soft: #efe9fb;
+  --teal: #0b6670;
+  --teal-soft: #ddf2f4;
+  --scrim: rgb(15 22 38 / 0.45);
+  --shadow: 0 2px 4px rgb(23 32 51 / 0.06), 0 12px 28px -12px rgb(23 32 51 / 0.2);
+  --shadow-subtle: 0 1px 2px rgb(23 32 51 / 0.06);
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --canvas: #0f1218;
+  --surface: #161a22;
+  --raised: #1d222c;
+  --sunken: #0b0e13;
+  --ink: #e7eaf1;
+  --muted: #9da7b8;
+  --line: #2a303c;
+  --line-strong: #6b768a;
+  --accent: #74a5ff;
+  --accent-hover: #98bdff;
+  --accent-ink: #08152e;
+  --accent-soft: #1a2a49;
+  --success: #6fd49c;
+  --success-soft: #133222;
+  --warning: #edc063;
+  --warning-soft: #362a10;
+  --danger: #ff9d94;
+  --danger-soft: #3d1c1a;
+  --violet: #bca2f5;
+  --violet-soft: #2c2248;
+  --teal: #68d0da;
+  --teal-soft: #10333a;
+  --scrim: rgb(0 0 0 / 0.65);
+  --shadow: 0 2px 4px rgb(0 0 0 / 0.4), 0 14px 32px -12px rgb(0 0 0 / 0.65);
+  --shadow-subtle: 0 1px 2px rgb(0 0 0 / 0.45);
+}

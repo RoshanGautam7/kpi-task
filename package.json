@@ -1,0 +1,22 @@
+{
+  "name": "workflow-crm",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=24.15.0" },
+  "scripts": {
+    "setup": "npm ci --prefix backend && npm ci --prefix frontend",
+    "db:up": "docker compose up -d --wait",
+    "db:down": "docker compose down",
+    "db:setup": "npm run db:setup --prefix backend",
+    "db:migrate": "npm run db:migrate --prefix backend",
+    "dev:backend": "npm run dev --prefix backend",
+    "dev:frontend": "npm run dev --prefix frontend",
+    "lint": "npm run lint --prefix backend && npm run lint --prefix frontend",
+    "format:check": "npm run format:check --prefix backend && npm run format:check --prefix frontend",
+    "test": "npm test --prefix backend && npm test --prefix frontend",
+    "test:db": "npm run test:db --prefix backend",
+    "test:e2e": "npm run test:e2e --prefix frontend",
+    "build": "npm run build --prefix frontend",
+    "audit": "npm audit --prefix backend && npm audit --prefix frontend"
+  }
+}
