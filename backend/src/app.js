@@ -9,8 +9,7 @@ import { createRoutes } from './routes.js';
 
 const BODY_LIMIT = '100kb';
 
-/** `limits` and `clock` exist for tests; production uses the secure defaults. */
-export function createApp({ env, db, logger, limits, clock }) {
+export function createApp({ env, logger }) {
   const app = express();
   // Only Nginx on the same host may set forwarded headers.
   app.set('trust proxy', 'loopback');
@@ -20,7 +19,7 @@ export function createApp({ env, db, logger, limits, clock }) {
   app.use(helmet());
   app.use(createCors(env));
   app.use(express.json({ limit: BODY_LIMIT }));
-  app.use(createRoutes({ env, db, logger, limits, clock }));
+  app.use(createRoutes());
   app.use(notFound);
   app.use(errorHandler);
   return app;

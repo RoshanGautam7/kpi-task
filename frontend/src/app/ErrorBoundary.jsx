@@ -1,5 +1,4 @@
 import { Component } from 'react';
-import { ErrorState } from '@/components/ui/ErrorState';
 
 export class ErrorBoundary extends Component {
   state = { failed: false };
@@ -11,10 +10,16 @@ export class ErrorBoundary extends Component {
   render() {
     if (!this.state.failed) return this.props.children;
     return (
-      <ErrorState
-        description="Reload the page to continue."
-        onRetry={() => window.location.reload()}
-      />
+      <div role="alert" className="mx-auto max-w-md p-8 text-center">
+        <p className="text-sm text-[var(--color-text-muted)]">Something went wrong.</p>
+        <button
+          type="button"
+          onClick={() => window.location.reload()}
+          className="mt-3 text-sm font-medium underline"
+        >
+          Reload the page
+        </button>
+      </div>
     );
   }
 }

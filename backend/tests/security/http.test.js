@@ -22,7 +22,7 @@ describe('safe error responses', () => {
 
   it('rejects invalid JSON', async () => {
     const response = await request(buildApp().app)
-      .post('/healthz')
+      .post('/missing')
       .set('Content-Type', 'application/json')
       .send('{"broken"');
 
@@ -32,7 +32,7 @@ describe('safe error responses', () => {
 
   it('rejects an oversized body', async () => {
     const response = await request(buildApp().app)
-      .post('/healthz')
+      .post('/missing')
       .send({ value: 'x'.repeat(101 * 1024) });
 
     expect(response.status).toBe(413);
@@ -78,7 +78,7 @@ describe('validate middleware', () => {
 
 describe('headers and CORS', () => {
   it('sets security headers and hides the framework', async () => {
-    const { headers } = await request(buildApp().app).get('/healthz');
+    const { headers } = await request(buildApp().app).get('/missing');
 
     expect(headers['content-security-policy']).toBeDefined();
     expect(headers['x-content-type-options']).toBe('nosniff');
@@ -87,15 +87,15 @@ describe('headers and CORS', () => {
 
   it('allows only the configured origin', async () => {
     const { app } = buildApp();
-    const allowed = await request(app).get('/healthz').set('Origin', testEnv.FRONTEND_URL);
-    const foreign = await request(app).get('/healthz').set('Origin', 'https://evil.test');
+    const allowed = await request(app).get('/missing').set('Origin', testEnv.FRONTEND_URL);
+    const foreign = await request(app).get('/missing').set('Origin', 'https://evil.test');
 
     expect(allowed.headers['access-control-allow-origin']).toBe(testEnv.FRONTEND_URL);
     expect(foreign.headers['access-control-allow-origin']).toBeUndefined();
   });
 
   it('ignores a client-supplied request ID', async () => {
-    const response = await request(buildApp().app).get('/healthz').set('X-Request-Id', 'forged');
+    const response = await request(buildApp().app).get('/missing').set('X-Request-Id', 'forged');
     expect(response.headers['x-request-id']).not.toBe('forged');
   });
 });
