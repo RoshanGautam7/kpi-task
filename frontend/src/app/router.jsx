@@ -1,4 +1,4 @@
-import { Activity, Palette, ShieldCheck } from 'lucide-react';
+import { Activity, ShieldCheck } from 'lucide-react';
 import { createBrowserRouter } from 'react-router';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { Skeleton } from '@/components/ui/Skeleton';
@@ -44,27 +44,6 @@ const standalone = [
   ),
   page('verify-email', () => import('@/features/auth/pages/VerifyEmailPage'), 'VerifyEmailPage'),
 ];
-
-// Statically false in production, so the page is not bundled.
-if (import.meta.env.DEV) {
-  navigation.push({ to: '/styleguide', label: 'Styleguide', icon: Palette });
-  pages.push({
-    path: 'styleguide',
-    lazy: async () => {
-      const { StyleguidePage } = await import('@/features/system/StyleguidePage');
-      return { Component: StyleguidePage };
-    },
-  });
-  // Brings its own app shell, to show the full layout with sample navigation.
-  standalone.push({
-    path: 'styleguide/project',
-    hydrateFallbackElement: <Skeleton className="m-8 w-48" />,
-    lazy: async () => {
-      const { SampleProjectPage } = await import('@/features/system/SampleProjectPage');
-      return { Component: SampleProjectPage };
-    },
-  });
-}
 
 export const router = createBrowserRouter([
   {

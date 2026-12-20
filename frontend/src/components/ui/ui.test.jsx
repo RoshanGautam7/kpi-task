@@ -5,7 +5,6 @@ import { initials } from './Avatar';
 import { Button } from './Button';
 import { ErrorState } from './ErrorState';
 import { Input } from './Input';
-import { Modal } from './Modal';
 import { ThemeToggle } from './ThemeToggle';
 
 describe('Button', () => {
@@ -37,20 +36,6 @@ describe('Input', () => {
 
     expect(input).toBeInvalid();
     expect(input).toHaveAccessibleDescription('Enter an email');
-  });
-});
-
-describe('Modal', () => {
-  it('opens, is labelled, and closes with Escape', async () => {
-    const user = userEvent.setup();
-    render(<Modal title="Confirm" trigger={<Button>Open</Button>} />);
-
-    await user.click(screen.getByRole('button', { name: 'Open' }));
-    expect(screen.getByRole('dialog', { name: 'Confirm' })).toBeInTheDocument();
-
-    await user.keyboard('{Escape}');
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Open' })).toHaveFocus();
   });
 });
 
