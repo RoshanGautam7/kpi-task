@@ -1,4 +1,4 @@
-import { AppError, ForbiddenError, UnauthorizedError } from '../../lib/errors.js';
+import { AppError, ForbiddenError, NotFoundError, UnauthorizedError } from '../../lib/errors.js';
 import {
   hashPassword,
   needsRehash,
@@ -17,7 +17,18 @@ export const LIFETIMES = {
   refreshRaceGrace: 10_000,
   verification: DAY,
   passwordReset: 30 * MINUTE,
+  invitation: 7 * DAY,
 };
+
+const slice = ({ page, pageSize }) => ({ skip: (page - 1) * pageSize, take: pageSize });
+
+const publicInvitation = (invite) => ({
+  id: invite.id,
+  email: invite.email,
+  invitedBy: invite.invitedBy?.fullName ?? null,
+  createdAt: invite.createdAt,
+  expiresAt: invite.expiresAt,
+});
 
 const invalidCredentials = () =>
   new UnauthorizedError('Email or password is incorrect', 'INVALID_CREDENTIALS');
@@ -344,6 +355,123 @@ export function createAuthService({ db, tokens, mailer, env, clock = () => new D
         sessionId: session.id,
         emailVerified: Boolean(session.user.emailVerifiedAt),
       };
+    },
+
+    /** Any active member may invite a new teammate by email. */
+    async createInvitation({ email }, inviterUserId, meta) {
+      const now = clock();
+      let send = null;
+      let invitation;
+      try {
+        invitation = await db.transaction(async (tx) => {
+          if (await repo.findUserByEmail(tx, email)) {
+            throw new AppError(409, 'ALREADY_MEMBER', 'That address already has an account');
+          }
+          await repo.invalidatePendingInvitations(tx, email, now);
+          const token = tokens.random();
+          const row = await repo.createInvitation(tx, {
+            email,
+            tokenHash: tokens.hash(token),
+            invitedByUserId: inviterUserId,
+            expiresAt: later(now, LIFETIMES.invitation),
+          });
+          await repo.audit(tx, {
+            userId: inviterUserId,
+            action: 'auth.invited',
+            targetType: 'invitation',
+            targetId: row.id,
+            meta,
+          });
+          send = { to: email, token };
+          return row;
+        });
+      } catch (error) {
+        // A simultaneous invitation to the same address won the unique index.
+        if (error.code === 'P2002') {
+          throw new AppError(409, 'INVITE_PENDING', 'That address already has an invitation');
+        }
+        throw error;
+      }
+      if (send) await notify(send.to, 'invite', send.token);
+      return publicInvitation(invitation);
+    },
+
+    async listInvitations(query) {
+      const now = clock();
+      const { items, total } = await db.transaction((tx) =>
+        repo.listInvitations(tx, now, slice(query)),
+      );
+      return { items: items.map(publicInvitation), meta: { ...query, total } };
+    },
+
+    async revokeInvitation(userId, id, meta) {
+      const now = clock();
+      await db.transaction(async (tx) => {
+        if (!(await repo.findPendingInvitation(tx, id, now))) {
+          throw new NotFoundError('Invitation not found');
+        }
+        await repo.revokeInvitation(tx, id, now);
+        await repo.audit(tx, {
+          userId,
+          action: 'auth.invite_revoked',
+          targetType: 'invitation',
+          targetId: id,
+          meta,
+        });
+      });
+    },
+
+    /** Resolves a token to the invited address, so the accept form can prefill it. */
+    async lookupInvitation({ token }) {
+      const invite = await db.transaction((tx) =>
+        repo.findLiveInvitation(tx, tokens.hash(token), clock()),
+      );
+      if (!invite) throw invalidToken();
+      return { email: invite.email };
+    },
+
+    /** Creates the invited member's account and signs them in. */
+    async acceptInvitation({ token, password, fullName }, meta) {
+      const tokenHash = tokens.hash(token);
+      const exists = await db.transaction((tx) => repo.findLiveInvitation(tx, tokenHash, clock()));
+      if (!exists) throw invalidToken();
+      const passwordHash = await hashPassword(password);
+      const now = clock();
+
+      const result = await db.transaction(async (tx) => {
+        const invite = await repo.findLiveInvitation(tx, tokenHash, now);
+        // Claiming first serialises concurrent accepts of the same invitation.
+        if (!invite || !(await repo.claimInvitation(tx, invite.id, now))) throw invalidToken();
+        if (await repo.findUserByEmail(tx, invite.email)) throw invalidToken();
+
+        // Accepting the invitation proves control of the address, so it is verified.
+        const user = await repo.createUser(tx, {
+          email: invite.email,
+          passwordHash,
+          fullName,
+          emailVerifiedAt: now,
+        });
+        await repo.setInvitationAccepter(tx, invite.id, user.id);
+        const session = await repo.createSession(tx, {
+          userId: user.id,
+          userAgent: meta.userAgent,
+          ipAddress: meta.ipAddress,
+          expiresAt: later(now, LIFETIMES.sessionAbsolute),
+        });
+        const issued = await issueRefresh(tx, session, now);
+        await repo.updateUser(tx, user.id, { lastLoginAt: now });
+        await repo.recordLogin(tx, {
+          emailHash: tokens.hashEmail(invite.email),
+          ipAddress: meta.ipAddress,
+          userAgent: meta.userAgent,
+          userId: user.id,
+          outcome: 'SUCCESS',
+        });
+        await repo.audit(tx, { userId: user.id, action: 'auth.invite_accepted', meta });
+        return { user, sessionId: session.id, issued };
+      });
+
+      return grant(result.user, result.sessionId, result.issued);
     },
 
     async currentUser(userId) {

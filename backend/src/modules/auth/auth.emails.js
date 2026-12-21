@@ -8,6 +8,10 @@ const templates = {
     subject: `You already have a ${app} account`,
     text: `Someone tried to register with this address. If it was you, sign in at ${url}/login or reset your password at ${url}/forgot-password.\nIf it was not you, no action is needed.`,
   }),
+  invite: ({ app, url, token }) => ({
+    subject: `You're invited to join ${app}`,
+    text: `You've been invited to join your team on ${app}. Set up your account within 7 days:\n${url}/accept-invite#token=${token}\n\nIf you were not expecting this, you can ignore this message.`,
+  }),
   resetPassword: ({ app, url, token }) => ({
     subject: `Reset your ${app} password`,
     text: `Choose a new password within 30 minutes:\n${url}/reset-password#token=${token}\n\nIf you did not ask for this, ignore this message.`,

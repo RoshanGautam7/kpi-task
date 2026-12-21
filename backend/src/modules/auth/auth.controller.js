@@ -95,5 +95,30 @@ export function createAuthController(service, account) {
     async me(req, res) {
       sendSuccess(res, { user: await service.currentUser(req.auth.userId) });
     },
+    async createInvitation(req, res) {
+      const invitation = await service.createInvitation(
+        req.validated.body,
+        req.auth.userId,
+        requestMeta(req),
+      );
+      sendSuccess(res, { invitation }, 'Invitation sent', 201);
+    },
+    async listInvitations(req, res) {
+      sendSuccess(res, await service.listInvitations(req.validated.query));
+    },
+    async revokeInvitation(req, res) {
+      await service.revokeInvitation(req.auth.userId, req.validated.params.id, requestMeta(req));
+      sendSuccess(res, {}, 'Invitation revoked');
+    },
+    async lookupInvitation(req, res) {
+      sendSuccess(res, await service.lookupInvitation(req.validated.body));
+    },
+    async acceptInvitation(req, res) {
+      sendSession(
+        res,
+        await service.acceptInvitation(req.validated.body, requestMeta(req)),
+        'Welcome to the team',
+      );
+    },
   };
 }

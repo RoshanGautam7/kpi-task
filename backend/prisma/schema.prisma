@@ -33,13 +33,35 @@ model User {
   createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  sessions           UserSession[]
-  verificationTokens EmailVerificationToken[]
-  resetTokens        PasswordResetToken[]
-  loginEvents        LoginEvent[]
-  auditLogs          AuditLog[]                @relation("AuditActor")
+  sessions            UserSession[]
+  verificationTokens  EmailVerificationToken[]
+  resetTokens         PasswordResetToken[]
+  loginEvents         LoginEvent[]
+  auditLogs           AuditLog[]               @relation("AuditActor")
+  invitationsSent     Invitation[]             @relation("InvitationsSent")
+  invitationsAccepted Invitation[]             @relation("InvitationAccepted")
 
   @@map("users")
+}
+
+/// An invitation to join the team. Any active member may create one; the invitee
+/// sets up their account by accepting it. Hashed, expiring, single-use token.
+model Invitation {
+  id              String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  email           String    @db.VarChar(254)
+  tokenHash       String    @map("token_hash")
+  invitedByUserId String?   @map("invited_by_user_id") @db.Uuid
+  invitedBy       User?     @relation("InvitationsSent", fields: [invitedByUserId], references: [id], onDelete: SetNull)
+  acceptedUserId  String?   @map("accepted_user_id") @db.Uuid
+  acceptedUser    User?     @relation("InvitationAccepted", fields: [acceptedUserId], references: [id], onDelete: SetNull)
+  expiresAt       DateTime  @map("expires_at") @db.Timestamptz(3)
+  acceptedAt      DateTime? @map("accepted_at") @db.Timestamptz(3)
+  revokedAt       DateTime? @map("revoked_at") @db.Timestamptz(3)
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([tokenHash])
+  @@index([email])
+  @@map("invitations")
 }
 
 /// A sign-in session. Absolute expiry; revoked on logout, reuse or password change.

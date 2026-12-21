@@ -114,6 +114,46 @@ export const authRepository = {
   invalidateVerificationTokens: (tx, userId, usedAt) =>
     tx.emailVerificationToken.updateMany({ where: { userId, usedAt: null }, data: { usedAt } }),
 
+  createInvitation: (tx, data) => tx.invitation.create({ data }),
+  findLiveInvitation: (tx, tokenHash, now) =>
+    tx.invitation.findFirst({
+      where: { tokenHash, acceptedAt: null, revokedAt: null, expiresAt: { gt: now } },
+    }),
+  findPendingInvitation: (tx, id, now) =>
+    tx.invitation.findFirst({
+      where: { id, acceptedAt: null, revokedAt: null, expiresAt: { gt: now } },
+    }),
+  async listInvitations(tx, now, page) {
+    const where = { acceptedAt: null, revokedAt: null, expiresAt: { gt: now } };
+    const items = await tx.invitation.findMany({
+      where,
+      orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+      include: { invitedBy: { select: { fullName: true } } },
+      ...page,
+    });
+    return { items, total: await tx.invitation.count({ where }) };
+  },
+  /** Single use: only the caller that marks it accepted may continue. */
+  async claimInvitation(tx, id, now) {
+    const result = await tx.invitation.updateMany({
+      where: { id, acceptedAt: null, revokedAt: null, expiresAt: { gt: now } },
+      data: { acceptedAt: now },
+    });
+    return result.count === 1;
+  },
+  setInvitationAccepter: (tx, id, acceptedUserId) =>
+    tx.invitation.update({ where: { id }, data: { acceptedUserId } }),
+  revokeInvitation: (tx, id, now) =>
+    tx.invitation.updateMany({
+      where: { id, acceptedAt: null, revokedAt: null },
+      data: { revokedAt: now },
+    }),
+  invalidatePendingInvitations: (tx, email, now) =>
+    tx.invitation.updateMany({
+      where: { email, acceptedAt: null, revokedAt: null },
+      data: { revokedAt: now },
+    }),
+
   recordLogin: (tx, data) => tx.loginEvent.create({ data }),
   /** Append-only: the application role may insert here but never update or delete. */
   audit: (tx, { userId, action, meta, targetType = 'user', targetId }) =>

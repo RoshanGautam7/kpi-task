@@ -21,6 +21,7 @@ const TABLES = [
   'refresh_tokens',
   'email_verification_tokens',
   'password_reset_tokens',
+  'invitations',
   'login_events',
   'audit_logs',
 ].join(', ');

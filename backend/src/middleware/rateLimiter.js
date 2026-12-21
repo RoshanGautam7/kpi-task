@@ -13,6 +13,8 @@ export const DEFAULT_LIMITS = {
   token: { ip: [20, 15 * MINUTE] },
   refresh: { ip: [120, 15 * MINUTE] },
   changePassword: { ip: [30, 15 * MINUTE], user: [5, 15 * MINUTE] },
+  invite: { ip: [60, 60 * MINUTE], user: [20, 60 * MINUTE] },
+  acceptInvite: { ip: [20, 60 * MINUTE] },
 };
 
 function limiter([limit, windowMs], options = {}) {

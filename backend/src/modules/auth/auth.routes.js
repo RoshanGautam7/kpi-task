@@ -60,5 +60,31 @@ export function authRoutes({ env, service, account, tokens, limits }) {
     controller.revokeSession,
   );
   router.get('/users/me/login-history', signedIn, validate(schemas.list), controller.loginHistory);
+
+  // Invitations: members create, list and revoke; looking up and accepting are
+  // public, since the invitee has no account yet.
+  post(
+    'invitations',
+    signedIn,
+    limit('invite'),
+    validate(schemas.email),
+    limitUser('invite'),
+    controller.createInvitation,
+  );
+  post('invitations/lookup', limit('token'), validate(schemas.token), controller.lookupInvitation);
+  post(
+    'invitations/accept',
+    limit('acceptInvite'),
+    validate(schemas.acceptInvite),
+    controller.acceptInvitation,
+  );
+  router.get('/auth/invitations', signedIn, validate(schemas.list), controller.listInvitations);
+  router.delete(
+    '/auth/invitations/:id',
+    origin,
+    signedIn,
+    validate(schemas.invitationId),
+    controller.revokeInvitation,
+  );
   return router;
 }
