@@ -21,8 +21,8 @@ describe.skipIf(!RUN_DB)('authentication (integration)', () => {
     admin = await createAdmin();
   });
   afterAll(async () => {
-    await h.db.disconnect();
-    await admin.end();
+    await h?.db.disconnect();
+    await admin?.end();
   });
   beforeEach(async () => {
     h.mails.length = 0;

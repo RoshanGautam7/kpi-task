@@ -47,9 +47,15 @@ export function buildIntegration() {
   return { app, db, service, account, tokens, mails, env };
 }
 
-/** An admin (wf_migrator) connection used only to reset tables between tests. */
+/**
+ * An admin (wf_migrator) connection used only to reset tables between tests. The
+ * admin URL is not part of the application's validated env, so it is read straight
+ * from the process environment.
+ */
 export async function createAdmin() {
-  const client = new pg.Client({ connectionString: env.TEST_ADMIN_DATABASE_URL });
+  const connectionString = process.env.TEST_ADMIN_DATABASE_URL;
+  if (!connectionString) throw new Error('TEST_ADMIN_DATABASE_URL is not set');
+  const client = new pg.Client({ connectionString });
   await client.connect();
   return client;
 }
