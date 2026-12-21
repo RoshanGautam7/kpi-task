@@ -15,7 +15,8 @@ const activeSessions = (userId, now) => ({
 export const authRepository = {
   countUsers: (tx) => tx.user.count(),
   // Serialises account creation so two concurrent bootstraps cannot both win.
-  lockRegistration: (tx) => tx.$queryRaw`SELECT pg_advisory_xact_lock(727)`,
+  // $executeRaw avoids deserialising the function's void return column.
+  lockRegistration: (tx) => tx.$executeRaw`SELECT pg_advisory_xact_lock(727)`,
 
   findUserByEmail: (tx, email) => tx.user.findUnique({ where: { email } }),
   findUserById: (tx, id) => tx.user.findUnique({ where: { id } }),
