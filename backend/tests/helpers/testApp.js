@@ -2,6 +2,7 @@ import { Writable } from 'node:stream';
 import { createApp } from '../../src/app.js';
 import { parseEnv } from '../../src/config/env.js';
 import { createLogger } from '../../src/config/logger.js';
+import { createTokenService } from '../../src/lib/tokens.js';
 
 export const testSettings = {
   NODE_ENV: 'test',
@@ -30,8 +31,9 @@ export function captureLogger() {
   };
 }
 
-export function buildApp({ ping = async () => {} } = {}) {
+export function buildApp({ service = {}, account = {} } = {}) {
   const capture = captureLogger();
-  const app = createApp({ env: testEnv, db: { ping }, logger: capture.logger });
+  const tokens = createTokenService(testEnv);
+  const app = createApp({ env: testEnv, logger: capture.logger, service, account, tokens });
   return { app, ...capture };
 }

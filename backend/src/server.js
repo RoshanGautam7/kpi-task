@@ -4,6 +4,10 @@ import { EnvError, parseEnv } from './config/env.js';
 import { createLogger } from './config/logger.js';
 import { UnsafeDatabaseRoleError } from './lib/databaseRole.js';
 import { createDb } from './lib/db.js';
+import { createMailer } from './lib/mailer.js';
+import { createTokenService } from './lib/tokens.js';
+import { createAccountService } from './modules/auth/account.service.js';
+import { createAuthService } from './modules/auth/auth.service.js';
 
 const HOST = '127.0.0.1';
 const SHUTDOWN_TIMEOUT_MS = 10_000;
@@ -21,13 +25,22 @@ try {
 
 const logger = createLogger({ level: env.LOG_LEVEL, pretty: env.NODE_ENV === 'development' });
 const db = createDb(env.DATABASE_URL);
-const server = createApp({ env, logger }).listen(env.PORT, HOST, (error) => {
-  if (error) {
-    logger.fatal({ err: error }, 'Server failed to start');
-    process.exit(1);
-  }
-  logger.info(`${env.APP_NAME} API listening on http://${HOST}:${env.PORT}`);
-});
+const tokens = createTokenService(env);
+const mailer = createMailer(env);
+const service = createAuthService({ db, tokens, mailer, env });
+const account = createAccountService({ db, mailer, env });
+
+const server = createApp({ env, logger, service, account, tokens }).listen(
+  env.PORT,
+  HOST,
+  (error) => {
+    if (error) {
+      logger.fatal({ err: error }, 'Server failed to start');
+      process.exit(1);
+    }
+    logger.info(`${env.APP_NAME} API listening on http://${HOST}:${env.PORT}`);
+  },
+);
 
 // A privileged role stops the process. An unreachable database does not: readiness
 // reports it, and repeats this check once the database is back.

@@ -1,0 +1,64 @@
+import { Router } from 'express';
+import { authenticate } from '../../middleware/authenticate.js';
+import { requireCsrf, requireOrigin } from '../../middleware/csrf.js';
+import { createRateLimits } from '../../middleware/rateLimiter.js';
+import { validate } from '../../middleware/validate.js';
+import { createAuthController } from './auth.controller.js';
+import { schemas } from './auth.validator.js';
+
+/** `logout-all` and everything under `/users/me` require an access token. */
+export function authRoutes({ env, service, account, tokens, limits }) {
+  const controller = createAuthController(service, account);
+  const { limit, limitAccount, limitUser } = createRateLimits({
+    limits,
+    hashEmail: tokens.hashEmail,
+  });
+  const origin = requireOrigin(env.FRONTEND_URL);
+  const signedIn = authenticate(service);
+
+  const router = Router();
+  router.use(['/auth', '/users/me'], (req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store');
+    next();
+  });
+
+  const post = (path, ...handlers) => router.post(`/auth/${path}`, origin, ...handlers);
+  const byEmail = (path, name, schema, handler) =>
+    post(path, limit(name), validate(schema), limitAccount(name), handler);
+
+  post('register', limit('register'), validate(schemas.register), controller.register);
+  byEmail('login', 'login', schemas.login, controller.login);
+  byEmail('forgot-password', 'forgotPassword', schemas.email, controller.forgotPassword);
+  byEmail(
+    'resend-verification',
+    'resendVerification',
+    schemas.email,
+    controller.resendVerification,
+  );
+  post('verify-email', limit('token'), validate(schemas.token), controller.verifyEmail);
+  post('reset-password', limit('token'), validate(schemas.resetPassword), controller.resetPassword);
+  post('refresh', limit('refresh'), validate(schemas.empty), requireCsrf, controller.refresh);
+  post('logout', limit('refresh'), validate(schemas.empty), requireCsrf, controller.logout);
+  post('logout-all', signedIn, validate(schemas.empty), controller.logoutAll);
+
+  router.get('/auth/csrf', limit('refresh'), controller.csrf);
+
+  router.get('/users/me', signedIn, controller.me);
+  router.patch(
+    '/users/me/password',
+    limit('changePassword'),
+    signedIn,
+    limitUser('changePassword'),
+    validate(schemas.changePassword),
+    controller.changePassword,
+  );
+  router.get('/users/me/sessions', signedIn, validate(schemas.list), controller.sessions);
+  router.delete(
+    '/users/me/sessions/:sessionId',
+    signedIn,
+    validate(schemas.sessionId),
+    controller.revokeSession,
+  );
+  router.get('/users/me/login-history', signedIn, validate(schemas.list), controller.loginHistory);
+  return router;
+}
