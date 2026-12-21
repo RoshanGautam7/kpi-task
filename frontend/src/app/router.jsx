@@ -1,17 +1,37 @@
 import { createBrowserRouter } from 'react-router';
+import { ComingSoonPage } from '@/features/system/ComingSoonPage';
+import { DashboardPage } from '@/features/dashboard/DashboardPage';
+import { AppLayout } from '@/layouts/AppLayout';
 
-function HomePage() {
-  return (
-    <main className="flex min-h-dvh flex-col items-center justify-center gap-2 p-8 text-center">
-      <h1 className="text-xl font-semibold tracking-tight">{__APP_NAME__}</h1>
-      <p className="text-sm text-[var(--color-text-muted)]">
-        Clean slate. The application is ready to be rebuilt.
-      </p>
-    </main>
-  );
+const children = [
+  { index: true, element: <DashboardPage /> },
+  {
+    path: 'projects',
+    element: <ComingSoonPage title="Projects" description="Create and manage team projects." />,
+  },
+  {
+    path: 'tasks',
+    element: <ComingSoonPage title="My Tasks" description="Everything assigned to you." />,
+  },
+  {
+    path: 'team',
+    element: <ComingSoonPage title="Team" description="Members, workload and performance." />,
+  },
+];
+
+// Dev-only component gallery, statically dropped from production builds.
+if (import.meta.env.DEV) {
+  children.push({
+    path: 'styleguide',
+    lazy: async () => ({
+      Component: (await import('@/features/system/StyleguidePage')).StyleguidePage,
+    }),
+  });
 }
 
-export const router = createBrowserRouter([
-  { path: '/', element: <HomePage /> },
-  { path: '*', element: <HomePage /> },
-]);
+children.push({
+  path: '*',
+  element: <ComingSoonPage title="Page not found" description="This page does not exist." />,
+});
+
+export const router = createBrowserRouter([{ element: <AppLayout />, children }]);
