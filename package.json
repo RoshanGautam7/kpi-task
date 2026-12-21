@@ -14,7 +14,6 @@
     "lint": "npm run lint --prefix backend && npm run lint --prefix frontend",
     "format:check": "npm run format:check --prefix backend && npm run format:check --prefix frontend",
     "test": "npm test --prefix backend && npm test --prefix frontend",
-    "test:db": "npm run test:db --prefix backend",
     "test:e2e": "npm run test:e2e --prefix frontend",
     "build": "npm run build --prefix frontend",
     "audit": "npm audit --prefix backend && npm audit --prefix frontend"

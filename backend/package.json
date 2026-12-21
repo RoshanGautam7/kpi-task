@@ -16,8 +16,7 @@
     "lint": "eslint .",
     "format": "prettier --write \"**/*.{js,json}\"",
     "format:check": "prettier --check \"**/*.{js,json}\"",
-    "test": "node ../scripts/vitest.mjs run --project app",
-    "test:db": "node ../scripts/vitest.mjs run --project database"
+    "test": "node ../scripts/vitest.mjs run --project app"
   },
   "dependencies": {
     "@node-rs/argon2": "2.2.2",
