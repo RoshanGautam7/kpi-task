@@ -12,14 +12,36 @@ function collectErrors(page) {
   return errors;
 }
 
+const ok = (data) => ({
+  status: 200,
+  contentType: 'application/json',
+  body: JSON.stringify({ success: true, message: 'ok', data }),
+});
+
+// This suite runs without a backend, so stub the session bootstrap. Each reply is
+// HTTP 200 (no failed-request console noise); a success:false refresh simply means
+// "no session", which lands an unauthenticated visitor on the sign-in screen.
+async function stubAuth(page) {
+  await page.route('**/api/v1/auth/status', (route) => route.fulfill(ok({ setupRequired: false })));
+  await page.route('**/api/v1/auth/csrf', (route) => route.fulfill(ok({ csrfToken: 'test-csrf' })));
+  await page.route('**/api/v1/auth/refresh', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ success: false, message: 'No session', code: 'SESSION_INVALID' }),
+    }),
+  );
+}
+
 for (const theme of THEMES) {
-  test(`home renders cleanly in the ${theme} theme`, async ({ page }) => {
+  test(`sign-in renders cleanly in the ${theme} theme`, async ({ page }) => {
     const errors = collectErrors(page);
+    await stubAuth(page);
     await page.addInitScript((value) => localStorage.setItem('theme', value), theme);
     await page.goto('/');
 
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
-    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Welcome back' })).toBeVisible();
     expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
     expect(errors).toEqual([]);
   });
