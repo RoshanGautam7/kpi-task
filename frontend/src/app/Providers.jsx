@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ToastProvider } from '@/components/ui/Toast';
 import { TooltipProvider } from '@/components/ui/Tooltip';
+import { AuthProvider } from '@/contexts/AuthContext';
 
 export function createQueryClient(overrides = {}) {
   return new QueryClient({
@@ -17,7 +18,9 @@ export function Providers({ children, queryClient }) {
   return (
     <QueryClientProvider client={client}>
       <TooltipProvider delayDuration={300}>
-        <ToastProvider>{children}</ToastProvider>
+        <ToastProvider>
+          <AuthProvider>{children}</AuthProvider>
+        </ToastProvider>
       </TooltipProvider>
     </QueryClientProvider>
   );

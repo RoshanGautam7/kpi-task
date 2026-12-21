@@ -477,5 +477,11 @@ export function createAuthService({ db, tokens, mailer, env, clock = () => new D
     async currentUser(userId) {
       return publicUser(await db.transaction((tx) => repo.findUserById(tx, userId)));
     },
+
+    /** Whether the team still needs its first (bootstrap) account. */
+    async setupState() {
+      const count = await db.transaction((tx) => repo.countUsers(tx));
+      return { setupRequired: count === 0 };
+    },
   };
 }

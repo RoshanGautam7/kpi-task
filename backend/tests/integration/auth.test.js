@@ -67,6 +67,15 @@ describe.skipIf(!RUN_DB)('authentication (integration)', () => {
       expect(res.status).toBe(403);
       expect(res.body.code).toBe('ORIGIN_NOT_ALLOWED');
     });
+
+    it('reports setup state before and after the first account', async () => {
+      const before = await request(h.app).get('/api/v1/auth/status');
+      expect(before.body.data).toEqual({ setupRequired: true });
+
+      await h.service.register(creds, meta);
+      const after = await request(h.app).get('/api/v1/auth/status');
+      expect(after.body.data).toEqual({ setupRequired: false });
+    });
   });
 
   describe('login and profile (HTTP)', () => {

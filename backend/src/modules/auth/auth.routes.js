@@ -41,6 +41,7 @@ export function authRoutes({ env, service, account, tokens, limits }) {
   post('logout', limit('refresh'), validate(schemas.empty), requireCsrf, controller.logout);
   post('logout-all', signedIn, validate(schemas.empty), controller.logoutAll);
 
+  router.get('/auth/status', limit('refresh'), controller.status);
   router.get('/auth/csrf', limit('refresh'), controller.csrf);
 
   router.get('/users/me', signedIn, controller.me);

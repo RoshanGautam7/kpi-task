@@ -1,6 +1,7 @@
 import { Menu } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
+import { UserMenu } from './UserMenu';
 
 export function Topbar({ onOpenMenu }) {
   return (
@@ -16,7 +17,7 @@ export function Topbar({ onOpenMenu }) {
       </Button>
       <div className="flex-1" />
       <ThemeToggle />
-      {/* A user menu is added here once authentication is built. */}
+      <UserMenu />
     </header>
   );
 }

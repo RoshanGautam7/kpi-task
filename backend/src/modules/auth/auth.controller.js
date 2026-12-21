@@ -92,6 +92,9 @@ export function createAuthController(service, account) {
     async loginHistory(req, res) {
       sendSuccess(res, await account.loginHistory(req.auth.userId, req.validated.query));
     },
+    async status(req, res) {
+      sendSuccess(res, await service.setupState());
+    },
     async me(req, res) {
       sendSuccess(res, { user: await service.currentUser(req.auth.userId) });
     },
