@@ -1,6 +1,7 @@
 // Tasks, their checklists and comments. A task the user may not see is reported
 // as missing, so its existence is not revealed.
 import { toDate, toDay } from '../../lib/dates.js';
+import { inspectFile } from '../../lib/files.js';
 import { AppError, ForbiddenError, NotFoundError, ValidationError } from '../../lib/errors.js';
 import { workRepository as repo } from './work.repository.js';
 import {
@@ -14,6 +15,7 @@ import {
 } from './work.views.js';
 
 const HISTORY_LIMIT = 50;
+const FILES_PER_TASK = 20;
 
 const ORDER = {
   due: [{ dueDate: { sort: 'asc', nulls: 'last' } }, { priority: 'desc' }],
@@ -72,6 +74,13 @@ export function createTaskService({ db, clock = () => new Date() }) {
     return {
       ...taskView(task),
       checklistItems: task.checklist,
+      attachments: (await repo.listAttachments(tx, task.id)).map((file) => ({
+        id: file.id,
+        name: file.name,
+        size: file.size,
+        createdAt: file.createdAt,
+        uploadedBy: personView(file.uploadedBy),
+      })),
       comments: comments.map((comment) => ({
         id: comment.id,
         body: comment.body,
@@ -178,7 +187,7 @@ export function createTaskService({ db, clock = () => new Date() }) {
       return db.transaction(async (tx) => detail(tx, userId, await findVisible(tx, userId, id)));
     },
 
-    create(userId, { assigneeIds, projectId, dueDate, ...data }) {
+    create(userId, { assigneeIds, projectId, dueDate, checklist = [], ...data }) {
       return db.transaction(async (tx) => {
         const project = projectId ? await repo.lockProject(tx, projectId) : null;
         if (projectId) {
@@ -194,6 +203,18 @@ export function createTaskService({ db, clock = () => new Date() }) {
           completedAt: data.status === 'COMPLETED' ? clock() : null,
           createdById: userId,
         });
+        if (checklist.length) {
+          // A millisecond apart, so the items keep the order they were typed in.
+          const now = clock().getTime();
+          await repo.createChecklistItems(
+            tx,
+            checklist.map((title, index) => ({
+              taskId: task.id,
+              title,
+              createdAt: new Date(now + index),
+            })),
+          );
+        }
         const history = { actorId: userId, projectId, taskId: task.id };
         await repo.record(tx, { ...history, action: 'task.created' });
         const change = await assign(tx, {
@@ -255,6 +276,70 @@ export function createTaskService({ db, clock = () => new Date() }) {
 
     archive: (userId, id) => setArchived(userId, id, true),
     restore: (userId, id) => setArchived(userId, id, false),
+
+    /** Permanent. Its checklist, comments, files and history go with it. */
+    remove(userId, id, meta) {
+      return db.transaction(async (tx) => {
+        const { task } = await lockForWrite(tx, userId, id);
+        await repo.audit(tx, {
+          actorId: userId,
+          action: 'task.deleted',
+          targetType: 'task',
+          targetId: id,
+          metadata: { number: task.number, title: task.title },
+          meta,
+        });
+        await repo.deleteTask(tx, id);
+      });
+    },
+
+    addFile(userId, id, { name, data }) {
+      const contentType = inspectFile(name, data);
+      return onTask(userId, id, async (tx, task) => {
+        if ((await repo.countAttachments(tx, id)) >= FILES_PER_TASK) {
+          throw new AppError(409, 'TOO_MANY_FILES', `A task can hold ${FILES_PER_TASK} files`);
+        }
+        await repo.createAttachment(tx, {
+          taskId: id,
+          name,
+          contentType,
+          size: data.length,
+          uploadedById: userId,
+          data,
+        });
+        await repo.record(tx, {
+          actorId: userId,
+          projectId: task.projectId,
+          taskId: id,
+          action: 'task.file_added',
+          detail: { name },
+        });
+      });
+    },
+
+    getFile(userId, id, fileId) {
+      return db.transaction(async (tx) => {
+        await findVisible(tx, userId, id);
+        const file = await repo.findAttachment(tx, id, fileId);
+        if (!file) throw new NotFoundError('File not found');
+        const { data } = await repo.findAttachmentContent(tx, fileId);
+        return { name: file.name, contentType: file.contentType, data: Buffer.from(data) };
+      });
+    },
+
+    removeFile: (userId, id, fileId) =>
+      onTask(userId, id, async (tx, task) => {
+        const file = await repo.findAttachment(tx, id, fileId);
+        if (!file) throw new NotFoundError('File not found');
+        await repo.deleteAttachment(tx, fileId);
+        await repo.record(tx, {
+          actorId: userId,
+          projectId: task.projectId,
+          taskId: id,
+          action: 'task.file_removed',
+          detail: { name: file.name },
+        });
+      }),
 
     addChecklistItem: (userId, id, { title }) =>
       onTask(userId, id, (tx) => repo.createChecklistItem(tx, { taskId: id, title })),

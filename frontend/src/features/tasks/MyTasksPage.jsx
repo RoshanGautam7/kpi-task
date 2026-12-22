@@ -64,7 +64,7 @@ export function MyTasksPage() {
         }
       />
 
-      <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+      <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:flex-wrap lg:items-center lg:justify-between">
         <Segmented
           label="Show"
           options={VIEWS}

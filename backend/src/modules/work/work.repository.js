@@ -8,6 +8,7 @@ const projectInclude = { members: { include: { user: person }, orderBy: { addedA
 
 const taskInclude = {
   project: { select: { id: true, name: true, archivedAt: true } },
+  _count: { select: { attachments: true } },
   createdBy: person,
   assignees: { include: { user: person }, orderBy: { assignedAt: 'asc' } },
   checklist: { select: { id: true, title: true, done: true }, orderBy: { createdAt: 'asc' } },
@@ -35,6 +36,12 @@ export const workRepository = {
   listProjects: (tx, { where, orderBy, skip, take }) =>
     tx.project.findMany({ where, orderBy, skip, take, include: projectInclude }),
   countProjects: (tx, where) => tx.project.count({ where }),
+  deleteProject: (tx, id) => tx.project.delete({ where: { id } }),
+  completedByProject: (tx, projectIds) =>
+    tx.task.groupBy({
+      by: ['projectId'],
+      where: { projectId: { in: projectIds }, status: 'COMPLETED' },
+    }),
   createProject: (tx, data) => tx.project.create({ data }),
   updateProject: (tx, id, data) => tx.project.update({ where: { id }, data }),
   addProjectMembers: (tx, projectId, userIds) =>
@@ -59,6 +66,7 @@ export const workRepository = {
   listTasks: (tx, { where, orderBy, skip, take }) =>
     tx.task.findMany({ where, orderBy, skip, take, include: taskInclude }),
   countTasks: (tx, where) => tx.task.count({ where }),
+  deleteTask: (tx, id) => tx.task.delete({ where: { id } }),
   createTask: (tx, data) => tx.task.create({ data }),
   updateTask: (tx, id, data) => tx.task.update({ where: { id }, data }),
   addAssignees: (tx, taskId, userIds) =>
@@ -71,6 +79,7 @@ export const workRepository = {
   // --- Checklist and comments ------------------------------------------------
   findChecklistItem: (tx, taskId, id) => tx.checklistItem.findFirst({ where: { id, taskId } }),
   createChecklistItem: (tx, data) => tx.checklistItem.create({ data }),
+  createChecklistItems: (tx, data) => tx.checklistItem.createMany({ data }),
   updateChecklistItem: (tx, id, data) => tx.checklistItem.update({ where: { id }, data }),
   deleteChecklistItem: (tx, id) => tx.checklistItem.delete({ where: { id } }),
 
@@ -83,6 +92,36 @@ export const workRepository = {
   findComment: (tx, taskId, id) => tx.comment.findFirst({ where: { id, taskId, deletedAt: null } }),
   createComment: (tx, data) => tx.comment.create({ data }),
   updateComment: (tx, id, data) => tx.comment.update({ where: { id }, data }),
+
+  // --- Files -----------------------------------------------------------------
+  countAttachments: (tx, taskId) => tx.attachment.count({ where: { taskId } }),
+  listAttachments: (tx, taskId) =>
+    tx.attachment.findMany({
+      where: { taskId },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      include: { uploadedBy: person },
+    }),
+  findAttachment: (tx, taskId, id) => tx.attachment.findFirst({ where: { id, taskId } }),
+  findAttachmentContent: (tx, attachmentId) =>
+    tx.attachmentContent.findUnique({ where: { attachmentId } }),
+  createAttachment: (tx, { data: bytes, ...file }) =>
+    tx.attachment.create({ data: { ...file, content: { create: { data: bytes } } } }),
+  deleteAttachment: (tx, id) => tx.attachment.delete({ where: { id } }),
+
+  /** The account audit trail outlives what was deleted. */
+  audit: (tx, { actorId, action, targetType, targetId, metadata, meta = {} }) =>
+    tx.auditLog.create({
+      data: {
+        actorUserId: actorId,
+        action,
+        targetType,
+        targetId,
+        metadata,
+        requestId: meta.requestId,
+        ipAddress: meta.ipAddress,
+        userAgent: meta.userAgent,
+      },
+    }),
 
   // --- History ---------------------------------------------------------------
   record: (tx, data) => tx.activity.create({ data }),

@@ -13,8 +13,10 @@ import { Textarea } from '@/components/ui/Textarea';
 import { formatDateTime } from '@/features/account/format';
 import { ActivityList } from '@/features/work/ActivityList';
 import { PRIORITIES, TASK_STATUSES } from '@/features/work/constants';
+import { ConfirmDelete } from '@/features/work/ConfirmDelete';
 import { useProject, useWorkMutation } from '@/features/work/hooks';
 import { MemberPicker } from '@/features/work/MemberPicker';
+import { TaskFiles } from './TaskFiles';
 
 const Section = ({ title, children }) => (
   <section className="border-line grid gap-3 border-t pt-4">
@@ -23,12 +25,17 @@ const Section = ({ title, children }) => (
   </section>
 );
 
-function TaskDetail({ task }) {
+function TaskDetail({ task, onDeleted }) {
   const queryClient = useQueryClient();
   const [description, setDescription] = useState(null);
   const [item, setItem] = useState('');
   const [comment, setComment] = useState('');
   const project = useProject(task.project?.id);
+  const remove = useWorkMutation(() => api.deleteTask(task.id), {
+    failed: 'Could not delete the task',
+    deletes: task.id,
+    onSuccess: onDeleted,
+  });
 
   // Each change returns the whole task, which replaces what is on screen.
   const save = useWorkMutation((change) => change(task.id), {
@@ -182,6 +189,10 @@ function TaskDetail({ task }) {
         )}
       </Section>
 
+      <Section title={`Files (${task.attachments.length})`}>
+        <TaskFiles task={task} save={save.mutate} busy={save.isPending} frozen={frozen} />
+      </Section>
+
       <Section title={`Comments (${task.comments.length})`}>
         <ul className="grid gap-3">
           {task.comments.map((entry) => (
@@ -234,18 +245,25 @@ function TaskDetail({ task }) {
       </Section>
 
       {!task.project?.archived && (
-        <Button
-          variant="secondary"
-          className="justify-self-start"
-          onClick={() => save.mutate((id) => api.setTaskArchived(id, !task.archived))}
-        >
-          {task.archived ? (
-            <ArchiveRestore className="size-4" aria-hidden="true" />
-          ) : (
-            <Archive className="size-4" aria-hidden="true" />
-          )}
-          {task.archived ? 'Restore task' : 'Archive task'}
-        </Button>
+        <div className="border-line flex flex-wrap justify-between gap-2 border-t pt-4">
+          <Button
+            variant="secondary"
+            onClick={() => save.mutate((id) => api.setTaskArchived(id, !task.archived))}
+          >
+            {task.archived ? (
+              <ArchiveRestore className="size-4" aria-hidden="true" />
+            ) : (
+              <Archive className="size-4" aria-hidden="true" />
+            )}
+            {task.archived ? 'Restore task' : 'Archive task'}
+          </Button>
+          <ConfirmDelete
+            label="Delete task"
+            warning="This deletes the task with its checklist, comments, files and history. It cannot be undone."
+            loading={remove.isPending}
+            onConfirm={() => remove.mutate()}
+          />
+        </div>
       )}
     </div>
   );
@@ -273,7 +291,7 @@ export function TaskDrawer({ taskId, onClose }) {
       ) : task.isError ? (
         <ErrorState title="This task is not available" onRetry={task.refetch} />
       ) : (
-        <TaskDetail key={task.data.id} task={task.data} />
+        <TaskDetail key={task.data.id} task={task.data} onDeleted={onClose} />
       )}
     </Drawer>
   );

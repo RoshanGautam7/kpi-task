@@ -45,6 +45,12 @@ export async function projectViews(tx, projects) {
         projects.map((project) => project.id),
       )
     : [];
+  const done = projects.length
+    ? await repo.completedByProject(
+        tx,
+        projects.map((project) => project.id),
+      )
+    : [];
   return projects.map((project) => {
     const counts = Object.fromEntries(
       rows.filter((row) => row.projectId === project.id).map((r) => [r.status, r._count._all]),
@@ -58,6 +64,8 @@ export async function projectViews(tx, projects) {
       startDate: toDay(project.startDate),
       dueDate: toDay(project.dueDate),
       archived: Boolean(project.archivedAt),
+      // Work that was finished keeps its project from being deleted.
+      deletable: !done.some((row) => row.projectId === project.id),
       createdAt: project.createdAt,
       updatedAt: project.updatedAt,
       members: project.members.map((member) => personView(member.user)),
@@ -85,6 +93,7 @@ export const taskView = (task) => ({
   },
   createdBy: personView(task.createdBy),
   assignees: task.assignees.map((assignee) => personView(assignee.user)),
+  attachmentCount: task._count.attachments,
   checklist: {
     total: task.checklist.length,
     done: task.checklist.filter((item) => item.done).length,

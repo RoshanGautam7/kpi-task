@@ -24,6 +24,18 @@ function describe({ action, detail }, subject) {
         </>
       );
     }
+    case 'task.file_added':
+      return (
+        <>
+          attached {detail.name} to {subject}
+        </>
+      );
+    case 'task.file_removed':
+      return (
+        <>
+          removed {detail.name} from {subject}
+        </>
+      );
     case 'task.commented':
       return <>commented on {subject}</>;
     case 'task.updated':

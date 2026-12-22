@@ -278,6 +278,120 @@ describe.skipIf(!RUN_DB)('projects and tasks (integration)', () => {
     expect(JSON.stringify(theirs)).not.toContain('Private');
   });
 
+  describe('deleting', () => {
+    const PDF = Buffer.from('%PDF-1.7 test');
+    const count = async (table) =>
+      Number((await admin.query(`SELECT count(*) FROM ${table}`)).rows[0].count);
+
+    it('removes a task with everything on it and notes who did it', async () => {
+      const created = await task({ assigneeIds: [me], checklist: ['one', 'two'] });
+      await h.work.tasks.addComment(me, created.id, { body: 'note' });
+      await h.work.tasks.addFile(me, created.id, { name: 'a.pdf', data: PDF });
+
+      await h.work.tasks.remove(me, created.id, meta);
+
+      for (const table of [
+        'tasks',
+        'task_assignees',
+        'checklist_items',
+        'comments',
+        'attachments',
+        'attachment_contents',
+        'activities',
+      ]) {
+        expect([table, await count(table)]).toEqual([table, 0]);
+      }
+      const audit = await admin.query(
+        "SELECT actor_user_id, metadata FROM audit_logs WHERE action = 'task.deleted'",
+      );
+      expect(audit.rows).toEqual([{ actor_user_id: me, metadata: expect.anything() }]);
+      expect(audit.rows[0].metadata.title).toBe('Write copy');
+    });
+
+    it('removes a project and its tasks while nothing in it is completed', async () => {
+      const { id, deletable } = await project();
+      expect(deletable).toBe(true);
+      await task({ projectId: id });
+      const kept = await task({ title: 'Elsewhere' });
+
+      await h.work.projects.remove(me, id, meta);
+
+      await expect(h.work.projects.get(id)).rejects.toMatchObject({ code: 'NOT_FOUND' });
+      expect(await list({})).toEqual([kept.title]);
+    });
+
+    it('keeps a project that has a completed task, even an archived one', async () => {
+      const { id } = await project();
+      const done = await task({ projectId: id, status: 'COMPLETED' });
+      await h.work.tasks.archive(me, done.id);
+
+      expect((await h.work.projects.get(id)).deletable).toBe(false);
+      await expect(h.work.projects.remove(me, id, meta)).rejects.toMatchObject({
+        code: 'PROJECT_HAS_COMPLETED_TASKS',
+      });
+      expect(await count('projects')).toBe(1);
+    });
+
+    it('will not let someone delete a task they cannot see', async () => {
+      const mine = await task({ title: 'Private' });
+      await expect(h.work.tasks.remove(outsider, mine.id, meta)).rejects.toMatchObject({
+        code: 'NOT_FOUND',
+      });
+    });
+
+    it('still cannot delete history directly', async () => {
+      await task();
+      await expect(h.db.transaction((tx) => tx.activity.deleteMany())).rejects.toThrow();
+      expect(await count('activities')).toBe(1);
+    });
+  });
+
+  describe('files and checklists', () => {
+    const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 1, 2, 3]);
+
+    it('keeps checklist items in the order they were typed', async () => {
+      const created = await task({ checklist: ['first', 'second', 'third'] });
+      expect(created.checklistItems.map((item) => item.title)).toEqual([
+        'first',
+        'second',
+        'third',
+      ]);
+    });
+
+    it('lets an assignee upload, download and remove a file', async () => {
+      const { id } = await task({ assigneeIds: [other] });
+      const updated = await h.work.tasks.addFile(other, id, { name: 'Shot.PNG', data: PNG });
+      const [file] = updated.attachments;
+
+      expect(file).toMatchObject({ name: 'Shot.PNG', size: PNG.length });
+      expect(updated.attachmentCount).toBe(1);
+      const got = await h.work.tasks.getFile(me, id, file.id);
+      expect(got.contentType).toBe('image/png');
+      expect(got.data.equals(PNG)).toBe(true);
+      await expect(h.work.tasks.getFile(outsider, id, file.id)).rejects.toMatchObject({
+        code: 'NOT_FOUND',
+      });
+
+      const removed = await h.work.tasks.removeFile(me, id, file.id);
+      expect(removed.attachments).toEqual([]);
+    });
+
+    it.each([
+      ['a program', 'setup.exe', Buffer.from('MZ')],
+      ['a script', 'page.html', Buffer.from('<script>')],
+      ['a vector image', 'logo.svg', Buffer.from('<svg/>')],
+      ['a renamed program', 'photo.png', Buffer.from('MZ')],
+      ['a binary posing as text', 'notes.txt', Buffer.from([65, 0, 66])],
+      ['a file with no extension', 'pdf', Buffer.from('%PDF')],
+      ['an empty file', 'a.txt', Buffer.alloc(0)],
+    ])('refuses %s', async (_label, name, data) => {
+      const { id } = await task();
+      await expect(async () => h.work.tasks.addFile(me, id, { name, data })).rejects.toMatchObject({
+        code: 'VALIDATION_ERROR',
+      });
+    });
+  });
+
   describe('HTTP wiring', () => {
     let token;
     const call = (method, path) => {
@@ -319,6 +433,35 @@ describe.skipIf(!RUN_DB)('projects and tasks (integration)', () => {
         expect([path, res.status]).toEqual([path, 200]);
         expect(res.headers['cache-control']).toBe('no-store');
       }
+    });
+
+    it('uploads and downloads a file, and deletes', async () => {
+      const added = await call('post', '/tasks').send({ title: 'Copy', checklist: ['a'] });
+      const taskId = added.body.data.task.id;
+      const upload = (name, data) =>
+        call('post', `/tasks/${taskId}/attachments?name=${encodeURIComponent(name)}`)
+          .set('Content-Type', 'application/octet-stream')
+          .send(data);
+
+      const stored = await upload('Plan à jour.txt', Buffer.from('hello'));
+      expect(stored.status).toBe(201);
+      const [file] = stored.body.data.task.attachments;
+
+      const download = await call('get', `/tasks/${taskId}/attachments/${file.id}`);
+      expect(download.status).toBe(200);
+      expect(download.headers['content-disposition']).toContain('attachment');
+      expect(download.headers['x-content-type-options']).toBe('nosniff');
+      expect(download.text).toBe('hello');
+
+      expect((await upload('big.txt', Buffer.alloc(10 * 1024 * 1024 + 1, 65))).status).toBe(413);
+      expect((await upload('../x.txt', Buffer.from('x'))).status).toBe(400);
+      const anonymous = await request(h.app).get(`/api/v1/tasks/${taskId}/attachments/${file.id}`);
+      expect(anonymous.status).toBe(401);
+
+      const project = await call('post', '/projects').send({ name: 'Temp' });
+      expect((await call('delete', `/projects/${project.body.data.project.id}`)).status).toBe(200);
+      expect((await call('delete', `/tasks/${taskId}`)).status).toBe(200);
+      expect((await call('get', `/tasks/${taskId}`)).status).toBe(404);
     });
 
     it('rejects unknown fields, bad dates and empty updates', async () => {

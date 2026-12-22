@@ -23,6 +23,7 @@ const line = text(200)
   .trim()
   .min(1, 'Required')
   .regex(/^[^\r\n\t]*$/, 'Must be a single line');
+const fileName = line.refine((value) => !/[/\\]/.test(value), 'Must be a file name, not a path');
 const day = z.iso.date().nullable();
 const ids = z
   .array(z.guid())
@@ -118,6 +119,7 @@ export const schemas = {
       priority: taskFields.priority.default('MEDIUM'),
       dueDate: day.default(null),
       assigneeIds: ids.default([]),
+      checklist: z.array(line).max(50).default([]),
     }),
   },
   updateTask: { params: byId, body: patch(taskFields) },
@@ -126,6 +128,10 @@ export const schemas = {
   updateChecklistItem: { params: child, body: patch({ title: line, done: z.boolean() }) },
   addComment: { params: byId, body: z.strictObject({ body: text(5000).trim().min(1) }) },
   updateComment: { params: child, body: z.strictObject({ body: text(5000).trim().min(1) }) },
+
+  file: { params: child },
+  // The body is the file itself; only its name travels in the address.
+  addFile: { params: byId, query: z.strictObject({ name: fileName }) },
 
   dashboard: { query: z.strictObject({ today }) },
 };

@@ -1,6 +1,6 @@
 // Projects, tasks and the dashboard. All calls require a signed-in member.
 import { query } from './query';
-import { authFetch } from './session';
+import { authDownload, authFetch } from './session';
 
 const get = (path, params) => authFetch(`${path}${query(params)}`);
 const send = (method, path, body = {}) => authFetch(path, { method, body });
@@ -16,12 +16,22 @@ export const setProjectArchived = async (id, archived) =>
   (await send('POST', `/projects/${id}/${archived ? 'archive' : 'restore'}`)).project;
 export const projectActivity = (id, params) => get(`/projects/${id}/activity`, params);
 
+export const deleteProject = (id) => send('DELETE', `/projects/${id}`);
+
 export const listTasks = (params) => get('/tasks', params);
 export const getTask = async (id) => (await get(`/tasks/${id}`)).task;
 export const createTask = async (body) => (await send('POST', '/tasks', body)).task;
 export const updateTask = async (id, body) => (await send('PATCH', `/tasks/${id}`, body)).task;
 export const setTaskArchived = async (id, archived) =>
   (await send('POST', `/tasks/${id}/${archived ? 'archive' : 'restore'}`)).task;
+
+export const deleteTask = (id) => send('DELETE', `/tasks/${id}`);
+
+export const uploadFile = async (id, file) =>
+  (await send('POST', `/tasks/${id}/attachments${query({ name: file.name })}`, file)).task;
+export const downloadFile = (id, fileId) => authDownload(`/tasks/${id}/attachments/${fileId}`);
+export const removeFile = async (id, fileId) =>
+  (await send('DELETE', `/tasks/${id}/attachments/${fileId}`)).task;
 
 export const addChecklistItem = async (id, title) =>
   (await send('POST', `/tasks/${id}/checklist`, { title })).task;

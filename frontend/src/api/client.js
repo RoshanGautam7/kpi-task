@@ -25,8 +25,11 @@ export class ApiError extends Error {
 }
 
 /** Calls the API and returns the validated `data` of a success envelope. */
-export async function apiRequest(path, { schema, signal, headers, ...init } = {}) {
-  const timeout = AbortSignal.timeout(TIMEOUT_MS);
+export async function apiRequest(
+  path,
+  { schema, signal, headers, timeoutMs = TIMEOUT_MS, ...init } = {},
+) {
+  const timeout = AbortSignal.timeout(timeoutMs);
   let response;
   try {
     response = await fetch(path, {

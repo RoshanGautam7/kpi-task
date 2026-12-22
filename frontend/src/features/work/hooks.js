@@ -20,10 +20,14 @@ export const useProject = (id) =>
 export function useRefreshWork() {
   const queryClient = useQueryClient();
   return useCallback(
-    () =>
+    // `goneId` is something just deleted, which must not be asked for again.
+    (goneId) =>
       Promise.all(
         ['tasks', 'projects', 'dashboard'].map((key) =>
-          queryClient.invalidateQueries({ queryKey: [key] }),
+          queryClient.invalidateQueries({
+            queryKey: [key],
+            predicate: (query) => !goneId || query.queryKey[2] !== goneId,
+          }),
         ),
       ),
     [queryClient],
@@ -31,7 +35,10 @@ export function useRefreshWork() {
 }
 
 /** A change that refreshes the work views and reports a failure. */
-export function useWorkMutation(mutationFn, { onSuccess, failed = 'Could not save' } = {}) {
+export function useWorkMutation(
+  mutationFn,
+  { onSuccess, deletes, failed = 'Could not save' } = {},
+) {
   const toast = useToast();
   const refresh = useRefreshWork();
   return useMutation({
@@ -43,7 +50,7 @@ export function useWorkMutation(mutationFn, { onSuccess, failed = 'Could not sav
         description: error.errors?.[0]?.message ?? toFormMessage(error),
         tone: 'danger',
       }),
-    onSettled: refresh,
+    onSettled: (data, error) => refresh(error ? undefined : deletes),
   });
 }
 

@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { useQuery } from '@tanstack/react-query';
-import { createTask, listProjects } from '@/api/work';
+import { X } from 'lucide-react';
+import { createTask, listProjects, uploadFile } from '@/api/work';
 import { Alert } from '@/components/ui/Alert';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -11,15 +12,20 @@ import { Textarea } from '@/components/ui/Textarea';
 import { useToast } from '@/components/ui/Toast';
 import { useAuth } from '@/contexts/AuthContext';
 import { PRIORITIES } from '@/features/work/constants';
+import { FilePicker } from '@/features/work/FilePicker';
+import { fileProblem, formatSize } from '@/features/work/files';
 import { useProject, useRefreshWork } from '@/features/work/hooks';
 import { MemberPicker } from '@/features/work/MemberPicker';
 import { toFormMessage } from '@/lib/formErrors';
+import { ChecklistDraft } from './ChecklistDraft';
 
 function CreateForm({ projectId, onDone }) {
   const { user } = useAuth();
   const toast = useToast();
   const refresh = useRefreshWork();
   const [assigneeIds, setAssigneeIds] = useState([user.id]);
+  const [checklist, setChecklist] = useState([]);
+  const [files, setFiles] = useState([]);
   const projects = useQuery({
     queryKey: ['projects', 'options'],
     queryFn: () => listProjects({ pageSize: 100, sort: 'name' }),
@@ -39,14 +45,41 @@ function CreateForm({ projectId, onDone }) {
   const only = chosenId ? (chosen.data?.members.map((member) => member.id) ?? []) : undefined;
   const assignees = only ? assigneeIds.filter((id) => only.includes(id)) : assigneeIds;
 
+  const addFiles = (chosen) => {
+    for (const file of chosen) {
+      const problem = fileProblem(file);
+      if (problem) {
+        toast({ title: `${file.name} was not added`, description: problem, tone: 'danger' });
+      }
+    }
+    setFiles((current) => [...current, ...chosen.filter((file) => !fileProblem(file))]);
+  };
+
+  // The task exists by now, so a file that fails is reported rather than retried.
+  const attach = async (taskId) => {
+    for (const file of files) {
+      try {
+        await uploadFile(taskId, file);
+      } catch (error) {
+        toast({
+          title: `${file.name} was not uploaded`,
+          description: error.errors?.[0]?.message ?? toFormMessage(error),
+          tone: 'danger',
+        });
+      }
+    }
+  };
+
   const onSubmit = async (values) => {
     try {
-      await createTask({
+      const task = await createTask({
         ...values,
         projectId: chosenId,
         dueDate: values.dueDate || null,
         assigneeIds: assignees,
+        checklist,
       });
+      await attach(task.id);
       toast({ title: 'Task created', description: values.title, tone: 'success' });
       await refresh();
       onDone();
@@ -81,6 +114,30 @@ function CreateForm({ projectId, onDone }) {
         <Input label="Due date" type="date" {...register('dueDate')} />
       </div>
       <MemberPicker label="Assignees" value={assignees} onChange={setAssigneeIds} only={only} />
+      <ChecklistDraft items={checklist} onChange={setChecklist} />
+      <div className="grid grid-cols-1 gap-2">
+        <p className="text-[13px] font-medium">Files</p>
+        {files.length > 0 && (
+          <ul className="grid grid-cols-1 gap-1">
+            {files.map((file, index) => (
+              <li key={`${index}-${file.name}`} className="flex items-center gap-2">
+                <span className="min-w-0 flex-1 truncate">
+                  {file.name} <span className="text-muted text-xs">{formatSize(file.size)}</span>
+                </span>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label={`Remove ${file.name}`}
+                  onClick={() => setFiles(files.filter((_, other) => other !== index))}
+                >
+                  <X className="size-4" aria-hidden="true" />
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <FilePicker onPick={addFiles} />
+      </div>
       <div className="flex justify-end gap-2">
         <Button variant="secondary" onClick={onDone}>
           Cancel

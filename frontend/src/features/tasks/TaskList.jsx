@@ -1,4 +1,4 @@
-import { ListChecks } from 'lucide-react';
+import { ListChecks, Paperclip } from 'lucide-react';
 import { updateTask } from '@/api/work';
 import { AvatarGroup } from '@/components/ui/Avatar';
 import { Select } from '@/components/ui/Select';
@@ -48,6 +48,13 @@ export function TaskList({ tasks, onOpen, showProject = true }) {
                   <ListChecks className="size-3.5" aria-hidden="true" />
                   <span className="sr-only">Checklist </span>
                   {task.checklist.done}/{task.checklist.total}
+                </span>
+              )}
+              {task.attachmentCount > 0 && (
+                <span className="inline-flex items-center gap-1">
+                  <Paperclip className="size-3.5" aria-hidden="true" />
+                  <span className="sr-only">Files </span>
+                  {task.attachmentCount}
                 </span>
               )}
               <OptionBadge options={PRIORITIES} value={task.priority} prefix="Priority" />

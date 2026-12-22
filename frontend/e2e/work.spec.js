@@ -33,6 +33,7 @@ const task = (id, title, extra) => ({
   createdBy: me,
   assignees: [me],
   checklist: { done: 0, total: 0 },
+  attachmentCount: 0,
   ...extra,
 });
 const tasks = [
@@ -49,6 +50,7 @@ const project = {
   dueDate: '2030-02-01',
   archived: false,
   members: [me],
+  deletable: true,
   progress: { total: 2, completed: 0, percent: 0 },
 };
 const page1 = (items) => ({ items, page: 1, pageSize: 20, total: items.length });
@@ -80,7 +82,22 @@ async function stubWork(page) {
       projects: page1([project]),
       'projects/p1': { project },
       tasks: page1(tasks),
-      'tasks/t1': { task: { ...tasks[0], checklistItems: [], comments: [], activity: [] } },
+      'tasks/t1': {
+        task: {
+          ...tasks[0],
+          checklistItems: [],
+          comments: [],
+          activity: [],
+          attachments: [
+            {
+              id: 'f1',
+              name: 'a-very-long-file-name-for-the-marketing-brief-final-version.pdf',
+              size: 2048,
+              uploadedBy: me,
+            },
+          ],
+        },
+      },
     };
     return route.fulfill(ok(replies[path] ?? {}));
   });
@@ -128,6 +145,65 @@ test('a personal task offers the whole team', async ({ page }) => {
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('button', { name: 'Select all' }).click();
   await expect(dialog.getByRole('checkbox', { name: 'Not On Project' })).toBeChecked();
+});
+
+test('a new task can carry checklist steps and a file', async ({ page }) => {
+  await page.goto('/tasks');
+  await page.getByRole('button', { name: 'New task' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Title').fill('Order chairs');
+  await dialog.getByLabel('New checklist item').fill('Get two quotes');
+  await dialog.getByLabel('New checklist item').press('Enter');
+  await dialog.getByLabel('Add files').setInputFiles({
+    name: 'quote.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('quote'),
+  });
+  await expect(dialog.getByText('quote.txt')).toBeVisible();
+
+  const created = page.waitForRequest((request) => request.method() === 'POST');
+  await dialog.getByRole('button', { name: 'Create task' }).click();
+  expect((await created).postDataJSON()).toMatchObject({
+    title: 'Order chairs',
+    checklist: ['Get two quotes'],
+  });
+});
+
+test('an attached file can be downloaded under its own name', async ({ page }) => {
+  await page.goto('/tasks?task=t1');
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: /^Download / }).click();
+  expect((await download).suggestedFilename()).toBe(
+    'a-very-long-file-name-for-the-marketing-brief-final-version.pdf',
+  );
+});
+
+test('deleting a task asks first', async ({ page }) => {
+  await page.goto('/tasks?task=t1');
+  const dialog = page.getByRole('dialog');
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
+  await dialog.getByRole('button', { name: 'Delete task' }).click();
+
+  const asked = [];
+  page.on('request', (request) => {
+    if (request.url().endsWith('/tasks/t1')) asked.push(request.method());
+  });
+  await dialog.getByRole('button', { name: 'Delete permanently' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.waitForLoadState('networkidle');
+  // Once it is gone it is not asked for again.
+  expect(asked).toEqual(['DELETE']);
+});
+
+test('deleting a project asks first', async ({ page }) => {
+  await page.goto('/projects/p1');
+  await page.getByRole('button', { name: 'Delete' }).click();
+  await expect(page.getByRole('dialog', { name: 'Delete project?' })).toBeVisible();
+
+  const deleted = page.waitForRequest((request) => request.method() === 'DELETE');
+  await page.getByRole('button', { name: 'Delete permanently' }).click();
+  expect((await deleted).url()).toContain('/projects/p1');
+  await expect(page).toHaveURL(/\/projects$/);
 });
 
 test('the board scrolls inside the page and cards can be dragged', async ({ page, isMobile }) => {

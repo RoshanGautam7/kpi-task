@@ -6,6 +6,8 @@ import { ApiError, apiRequest } from './client';
 
 const BASE = import.meta.env.VITE_API_URL || '/api/v1';
 const CSRF_COOKIE = '__Secure-wf_csrf';
+// Files take longer than ordinary requests on a slow connection.
+const FILE_TIMEOUT_MS = 120_000;
 
 let accessToken = null;
 export const setAccessToken = (value) => {
@@ -37,12 +39,46 @@ export function refreshSession() {
   return pendingRefresh;
 }
 
+/** Fetches a file that needs the access token, which a plain link cannot send. */
+export async function authDownload(path, retry = true) {
+  let response;
+  try {
+    response = await fetch(`${BASE}${path}`, {
+      headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
+      signal: AbortSignal.timeout(FILE_TIMEOUT_MS),
+    });
+  } catch {
+    throw new ApiError({
+      status: 0,
+      code: 'NETWORK_ERROR',
+      message: 'The server could not be reached',
+    });
+  }
+  if (response.status === 401 && retry) {
+    await refreshSession();
+    return authDownload(path, false);
+  }
+  if (!response.ok) {
+    const failure = await response.json().catch(() => ({}));
+    throw new ApiError({
+      status: response.status,
+      code: failure.code ?? 'BAD_RESPONSE',
+      message: failure.message ?? 'The file could not be downloaded',
+    });
+  }
+  return response.blob();
+}
+
 export async function authFetch(
   path,
   { method = 'GET', body, auth = true, csrf = false, schema, _retry = true } = {},
 ) {
   const headers = {};
-  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  // A file is sent as it is; anything else is sent as JSON.
+  const isFile = body instanceof Blob;
+  if (body !== undefined) {
+    headers['Content-Type'] = isFile ? 'application/octet-stream' : 'application/json';
+  }
   if (auth && accessToken) headers.Authorization = `Bearer ${accessToken}`;
   if (csrf) Object.assign(headers, csrfHeader());
 
@@ -50,8 +86,9 @@ export async function authFetch(
     return await apiRequest(`${BASE}${path}`, {
       method,
       headers,
-      body: body !== undefined ? JSON.stringify(body) : undefined,
+      body: body === undefined || isFile ? body : JSON.stringify(body),
       schema,
+      ...(isFile && { timeoutMs: FILE_TIMEOUT_MS }),
     });
   } catch (error) {
     // An expired access token is recoverable: refresh once, then retry.

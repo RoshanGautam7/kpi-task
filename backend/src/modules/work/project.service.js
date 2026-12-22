@@ -132,6 +132,31 @@ export function createProjectService({ db, clock = () => new Date() }) {
       });
     },
 
+    /** Permanent. Its tasks, files and history go with it. */
+    remove(actorId, id, meta) {
+      return db.transaction(async (tx) => {
+        // The lock also stops a task being completed while this runs.
+        const project = await lockExisting(tx, id);
+        // Archived tasks count too.
+        if (await repo.countTasks(tx, { projectId: id, status: 'COMPLETED' })) {
+          throw new AppError(
+            409,
+            'PROJECT_HAS_COMPLETED_TASKS',
+            'This project has completed tasks, so it cannot be deleted. Archive it instead.',
+          );
+        }
+        await repo.audit(tx, {
+          actorId,
+          action: 'project.deleted',
+          targetType: 'project',
+          targetId: id,
+          metadata: { name: project.name },
+          meta,
+        });
+        await repo.deleteProject(tx, id);
+      });
+    },
+
     archive: (actorId, id) => setArchived(actorId, id, true),
     restore: (actorId, id) => setArchived(actorId, id, false),
 

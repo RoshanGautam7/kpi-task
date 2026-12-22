@@ -45,6 +45,7 @@ model User {
   assignments     TaskAssignee[]
   comments        Comment[]
   activities      Activity[]
+  attachments     Attachment[]
 
   @@map("users")
 }
@@ -154,7 +155,7 @@ enum TaskStatus {
   @@map("task_status")
 }
 
-/// Archived, never deleted: its tasks and history stay.
+/// Archiving keeps everything. Deleting is permanent and refused once a task is done.
 model Project {
   id          String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   name        String        @db.VarChar(200)
@@ -178,7 +179,7 @@ model Project {
 
 model ProjectMember {
   projectId String   @map("project_id") @db.Uuid
-  project   Project  @relation(fields: [projectId], references: [id])
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
   userId    String   @map("user_id") @db.Uuid
   user      User     @relation(fields: [userId], references: [id])
   addedAt   DateTime @default(now()) @map("added_at") @db.Timestamptz(3)
@@ -193,7 +194,7 @@ model Task {
   id          String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   number      Int        @unique @default(autoincrement())
   projectId   String?    @map("project_id") @db.Uuid
-  project     Project?   @relation(fields: [projectId], references: [id])
+  project     Project?   @relation(fields: [projectId], references: [id], onDelete: Cascade)
   title       String     @db.VarChar(200)
   description String     @default("")
   status      TaskStatus @default(PENDING)
@@ -206,10 +207,11 @@ model Task {
   createdAt   DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt   DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  assignees  TaskAssignee[]
-  checklist  ChecklistItem[]
-  comments   Comment[]
-  activities Activity[]
+  assignees   TaskAssignee[]
+  checklist   ChecklistItem[]
+  comments    Comment[]
+  activities  Activity[]
+  attachments Attachment[]
 
   @@index([projectId, status])
   @@index([dueDate])
@@ -219,7 +221,7 @@ model Task {
 
 model TaskAssignee {
   taskId     String   @map("task_id") @db.Uuid
-  task       Task     @relation(fields: [taskId], references: [id])
+  task       Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
   userId     String   @map("user_id") @db.Uuid
   user       User     @relation(fields: [userId], references: [id])
   assignedAt DateTime @default(now()) @map("assigned_at") @db.Timestamptz(3)
@@ -232,7 +234,7 @@ model TaskAssignee {
 model ChecklistItem {
   id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   taskId    String   @map("task_id") @db.Uuid
-  task      Task     @relation(fields: [taskId], references: [id])
+  task      Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
   title     String   @db.VarChar(200)
   done      Boolean  @default(false)
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
@@ -244,7 +246,7 @@ model ChecklistItem {
 model Comment {
   id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   taskId    String    @map("task_id") @db.Uuid
-  task      Task      @relation(fields: [taskId], references: [id])
+  task      Task      @relation(fields: [taskId], references: [id], onDelete: Cascade)
   authorId  String    @map("author_id") @db.Uuid
   author    User      @relation(fields: [authorId], references: [id])
   body      String
@@ -256,15 +258,16 @@ model Comment {
   @@map("comments")
 }
 
-/// Append-only history of who changed what, including every assignment change.
+/// History of who changed what, including every assignment change. The application
+/// can only add to it; it goes away only with its task or project.
 model Activity {
   id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   actorId   String   @map("actor_id") @db.Uuid
   actor     User     @relation(fields: [actorId], references: [id])
   projectId String?  @map("project_id") @db.Uuid
-  project   Project? @relation(fields: [projectId], references: [id])
+  project   Project? @relation(fields: [projectId], references: [id], onDelete: Cascade)
   taskId    String?  @map("task_id") @db.Uuid
-  task      Task?    @relation(fields: [taskId], references: [id])
+  task      Task?    @relation(fields: [taskId], references: [id], onDelete: Cascade)
   action    String   @db.VarChar(40)
   detail    Json?
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
@@ -273,4 +276,31 @@ model Activity {
   @@index([taskId, createdAt])
   @@index([createdAt])
   @@map("activities")
+}
+
+/// A file on a task. Files are kept in the database, so a redeploy cannot lose
+/// them; the bytes sit in their own table so that listing never loads them.
+model Attachment {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  taskId       String   @map("task_id") @db.Uuid
+  task         Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  name         String   @db.VarChar(200)
+  contentType  String   @map("content_type") @db.VarChar(120)
+  size         Int
+  uploadedById String   @map("uploaded_by_id") @db.Uuid
+  uploadedBy   User     @relation(fields: [uploadedById], references: [id])
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  content AttachmentContent?
+
+  @@index([taskId, createdAt])
+  @@map("attachments")
+}
+
+model AttachmentContent {
+  attachmentId String     @id @map("attachment_id") @db.Uuid
+  attachment   Attachment @relation(fields: [attachmentId], references: [id], onDelete: Cascade)
+  data         Bytes
+
+  @@map("attachment_contents")
 }

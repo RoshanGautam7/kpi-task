@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { Archive, ArchiveRestore, ArrowLeft, ListChecks, Pencil, Plus } from 'lucide-react';
-import { Link, useParams } from 'react-router';
-import { listTasks, projectActivity, setProjectArchived } from '@/api/work';
+import { Archive, ArchiveRestore, ArrowLeft, ListChecks, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Link, useNavigate, useParams } from 'react-router';
+import { deleteProject, listTasks, projectActivity, setProjectArchived } from '@/api/work';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { AvatarGroup } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
@@ -148,10 +148,18 @@ export function ProjectPage() {
   const [editing, setEditing] = useState(false);
   const [creating, setCreating] = useState(false);
   const [archiving, setArchiving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const navigate = useNavigate();
   const { taskId, openTask, closeTask } = useTaskPanel();
   const project = useProject(projectId);
   const archive = useWorkMutation((archived) => setProjectArchived(projectId, archived), {
     onSuccess: () => setArchiving(false),
+  });
+
+  const remove = useWorkMutation(() => deleteProject(projectId), {
+    failed: 'Could not delete the project',
+    deletes: projectId,
+    onSuccess: () => navigate('/projects'),
   });
 
   const back = (
@@ -201,6 +209,10 @@ export function ProjectPage() {
                 </Button>
               </>
             )}
+            <Button variant="ghost" className="text-danger" onClick={() => setDeleting(true)}>
+              <Trash2 className="size-4" aria-hidden="true" />
+              Delete
+            </Button>
           </div>
         }
       />
@@ -229,6 +241,27 @@ export function ProjectPage() {
       <ProjectFormModal open={editing} onClose={() => setEditing(false)} project={data} />
       <TaskCreateModal open={creating} onClose={() => setCreating(false)} projectId={projectId} />
       <TaskDrawer taskId={taskId} onClose={closeTask} />
+      <Modal
+        open={deleting}
+        onOpenChange={setDeleting}
+        title={data.deletable ? 'Delete project?' : 'This project cannot be deleted'}
+        description={
+          data.deletable
+            ? `“${data.name}” and all its tasks, files and history are deleted. This cannot be undone.`
+            : 'It has completed tasks. Archive it instead to move it out of the way.'
+        }
+      >
+        <div className="flex justify-end gap-2">
+          <Button variant="secondary" onClick={() => setDeleting(false)}>
+            {data.deletable ? 'Cancel' : 'Close'}
+          </Button>
+          {data.deletable && (
+            <Button variant="danger" loading={remove.isPending} onClick={() => remove.mutate()}>
+              Delete permanently
+            </Button>
+          )}
+        </div>
+      </Modal>
       <Modal
         open={archiving}
         onOpenChange={setArchiving}

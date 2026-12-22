@@ -33,7 +33,9 @@ npm run dev:frontend   # app on http://localhost:5173 (second terminal)
 - Every member sees and edits every project and its tasks.
 - A project task can only be assigned to people on that project.
 - A task without a project is personal: only its creator and assignees see it.
-- Tasks and projects are archived, never deleted.
+- Archiving hides a task or project and keeps everything in it.
+- Deleting is permanent and takes the checklist, comments, files and history with it. A project with a completed task cannot be deleted. Who deleted what stays in the audit log.
+- Tasks can carry files (documents, images and zip, 10 MB each, 20 per task). They are stored in the database, so database backups include them. A reverse proxy in front of the API must allow request bodies of 10 MB.
 
 ## Accounts
 
