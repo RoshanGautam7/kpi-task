@@ -1,16 +1,23 @@
+import { Button } from '@/components/ui/Button';
 import { useMembers } from './hooks';
 
-/** Checkboxes for active teammates, plus anyone already chosen who has since left. */
-export function MemberPicker({ label, value, onChange, disabled, error }) {
+/**
+ * Checkboxes for active teammates, plus anyone already chosen who has since left.
+ * `only` limits the choice to those ids, such as the members of a project.
+ */
+export function MemberPicker({ label, value, onChange, only, disabled, error }) {
   const members = useMembers();
   const options = (members.data ?? []).filter(
-    (member) => member.status === 'ACTIVE' || value.includes(member.id),
+    (member) =>
+      value.includes(member.id) ||
+      (member.status === 'ACTIVE' && (!only || only.includes(member.id))),
   );
   const toggle = (id) =>
     onChange(value.includes(id) ? value.filter((other) => other !== id) : [...value, id]);
+  const all = options.length > 1 && options.every((member) => value.includes(member.id));
 
   return (
-    <fieldset className="grid gap-1.5" disabled={disabled}>
+    <fieldset className="grid min-w-0 gap-1.5" disabled={disabled}>
       <legend className="mb-1.5 text-[13px] font-medium">{label}</legend>
       <div className="flex flex-wrap gap-2">
         {options.map((member) => (
@@ -27,7 +34,20 @@ export function MemberPicker({ label, value, onChange, disabled, error }) {
             <span>{member.fullName}</span>
           </label>
         ))}
+        {options.length > 1 && (
+          <Button
+            variant="ghost"
+            size="sm"
+            className="self-center"
+            onClick={() => onChange(all ? [] : options.map((member) => member.id))}
+          >
+            {all ? 'Clear all' : 'Select all'}
+          </Button>
+        )}
       </div>
+      {members.isSuccess && options.length === 0 && (
+        <p className="text-muted text-xs">No one to choose yet. Add people to the project first.</p>
+      )}
       {members.isError && <p className="text-danger text-xs">Could not load the team.</p>}
       {error && <p className="text-danger text-xs">{error}</p>}
     </fieldset>

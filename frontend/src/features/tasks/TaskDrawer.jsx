@@ -13,7 +13,7 @@ import { Textarea } from '@/components/ui/Textarea';
 import { formatDateTime } from '@/features/account/format';
 import { ActivityList } from '@/features/work/ActivityList';
 import { PRIORITIES, TASK_STATUSES } from '@/features/work/constants';
-import { useWorkMutation } from '@/features/work/hooks';
+import { useProject, useWorkMutation } from '@/features/work/hooks';
 import { MemberPicker } from '@/features/work/MemberPicker';
 
 const Section = ({ title, children }) => (
@@ -28,6 +28,7 @@ function TaskDetail({ task }) {
   const [description, setDescription] = useState(null);
   const [item, setItem] = useState('');
   const [comment, setComment] = useState('');
+  const project = useProject(task.project?.id);
 
   // Each change returns the whole task, which replaces what is on screen.
   const save = useWorkMutation((change) => change(task.id), {
@@ -124,6 +125,7 @@ function TaskDetail({ task }) {
         <MemberPicker
           label="Assignees"
           value={task.assignees.map((person) => person.id)}
+          only={task.project ? (project.data?.members.map((member) => member.id) ?? []) : undefined}
           disabled={save.isPending}
           onChange={(assigneeIds) => patch({ assigneeIds })}
         />

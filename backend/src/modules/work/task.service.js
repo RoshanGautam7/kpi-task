@@ -86,22 +86,25 @@ export function createTaskService({ db, clock = () => new Date() }) {
 
   const reload = async (tx, userId, id) => detail(tx, userId, await repo.findTask(tx, { id }));
 
-  /** Applies an assignment change; only newly added people must be active. */
-  async function assign(tx, { taskId, projectId, current, next }) {
+  const badAssignees = (message) => new ValidationError([{ field: 'body.assigneeIds', message }]);
+
+  /**
+   * Applies an assignment change. Only newly added people are checked, so a task
+   * keeps whoever already had it. On a project they must be project members.
+   */
+  async function assign(tx, { taskId, project, current, next }) {
     const added = next.filter((userId) => !current.includes(userId));
     const removed = current.filter((userId) => !next.includes(userId));
     if (!added.length && !removed.length) return null;
+    const members = project?.members.map((member) => member.userId);
+    if (members && !added.every((userId) => members.includes(userId))) {
+      throw badAssignees('Only people on this project can be assigned');
+    }
     if ((await repo.countActiveUsers(tx, added)) !== added.length) {
-      throw new ValidationError([
-        { field: 'body.assigneeIds', message: 'Choose active team members' },
-      ]);
+      throw badAssignees('Choose active team members');
     }
     if (removed.length) await repo.removeAssignees(tx, taskId, removed);
-    if (added.length) {
-      await repo.addAssignees(tx, taskId, added);
-      // Whoever works on a project task is on the project.
-      if (projectId) await repo.addProjectMembers(tx, projectId, added);
-    }
+    if (added.length) await repo.addAssignees(tx, taskId, added);
     return { added, removed };
   }
 
@@ -177,8 +180,8 @@ export function createTaskService({ db, clock = () => new Date() }) {
 
     create(userId, { assigneeIds, projectId, dueDate, ...data }) {
       return db.transaction(async (tx) => {
+        const project = projectId ? await repo.lockProject(tx, projectId) : null;
         if (projectId) {
-          const project = await repo.lockProject(tx, projectId);
           if (!project) {
             throw new ValidationError([{ field: 'body.projectId', message: 'Project not found' }]);
           }
@@ -195,7 +198,7 @@ export function createTaskService({ db, clock = () => new Date() }) {
         await repo.record(tx, { ...history, action: 'task.created' });
         const change = await assign(tx, {
           taskId: task.id,
-          projectId,
+          project,
           current: [],
           next: assigneeIds,
         });
@@ -206,7 +209,7 @@ export function createTaskService({ db, clock = () => new Date() }) {
 
     update(userId, id, { assigneeIds, dueDate, status, ...data }) {
       return db.transaction(async (tx) => {
-        const { task } = await lockForWrite(tx, userId, id);
+        const { task, project } = await lockForWrite(tx, userId, id);
         const history = { actorId: userId, projectId: task.projectId, taskId: id };
         const changes = { ...data };
         if (dueDate !== undefined) changes.dueDate = toDate(dueDate);
@@ -234,7 +237,7 @@ export function createTaskService({ db, clock = () => new Date() }) {
         if (assigneeIds) {
           const change = await assign(tx, {
             taskId: id,
-            projectId: task.projectId,
+            project,
             current: task.assignees.map((assignee) => assignee.userId),
             next: assigneeIds,
           });

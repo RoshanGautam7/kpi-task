@@ -159,13 +159,26 @@ describe.skipIf(!RUN_DB)('projects and tasks (integration)', () => {
   });
 
   describe('tasks', () => {
-    it('adds assignees to the project and records who was assigned', async () => {
-      const { id } = await project();
-      const created = await task({ projectId: id, assigneeIds: [other] });
+    it('records who was assigned', async () => {
+      const { id } = await project({ memberIds: [other] });
+      const created = await task({ projectId: id, assigneeIds: [me, other] });
 
-      expect((await h.work.projects.get(id)).members.map((m) => m.id)).toContain(other);
       const assigned = created.activity.find((a) => a.action === 'task.assigned');
-      expect(assigned.detail).toEqual({ added: ['Team Mate'], removed: [] });
+      expect(assigned.detail).toEqual({ added: ['Founder', 'Team Mate'], removed: [] });
+    });
+
+    it('assigns a project task only to people on the project', async () => {
+      const { id } = await project({ memberIds: [other] });
+      const refused = { errors: [expect.objectContaining({ field: 'body.assigneeIds' })] };
+
+      await expect(task({ projectId: id, assigneeIds: [outsider] })).rejects.toMatchObject(refused);
+      const open = await task({ projectId: id });
+      await expect(
+        h.work.tasks.update(me, open.id, { assigneeIds: [other, outsider] }),
+      ).rejects.toMatchObject(refused);
+      expect((await h.work.projects.get(id)).members.map((m) => m.id)).not.toContain(outsider);
+      // A personal task is not tied to a project, so anyone can have it.
+      await expect(task({ assigneeIds: [outsider] })).resolves.toBeTruthy();
     });
 
     it('will not assign a removed or unknown person', async () => {
@@ -244,7 +257,7 @@ describe.skipIf(!RUN_DB)('projects and tasks (integration)', () => {
   });
 
   it('summarises the dashboard without counting other people’s personal tasks', async () => {
-    const { id } = await project();
+    const { id } = await project({ memberIds: [other] });
     await task({ projectId: id, assigneeIds: [me], dueDate: '2030-06-01' });
     await task({ projectId: id, assigneeIds: [other], dueDate: '2030-06-18' });
     await task({ title: 'Private', assigneeIds: [me], dueDate: '2030-06-18' });

@@ -1,8 +1,7 @@
 import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
 import { Archive, ArchiveRestore, ArrowLeft, ListChecks, Pencil, Plus } from 'lucide-react';
 import { Link, useParams } from 'react-router';
-import { getProject, listTasks, projectActivity, setProjectArchived } from '@/api/work';
+import { listTasks, projectActivity, setProjectArchived } from '@/api/work';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { AvatarGroup } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
@@ -18,7 +17,7 @@ import { TaskDrawer } from '@/features/tasks/TaskDrawer';
 import { TaskList } from '@/features/tasks/TaskList';
 import { ActivityList } from '@/features/work/ActivityList';
 import { isClosed, PRIORITIES, PROJECT_STATUSES } from '@/features/work/constants';
-import { useMembers, usePaged, useTaskPanel, useWorkMutation } from '@/features/work/hooks';
+import { usePaged, useProject, useTaskPanel, useWorkMutation } from '@/features/work/hooks';
 import { DueDate, LoadMore, OptionBadge, Progress, Segmented } from '@/features/work/parts';
 import { formatDay, today } from '@/lib/dates';
 import { useDebounced } from '@/lib/useDebounced';
@@ -40,7 +39,6 @@ const STATES = [
 ];
 
 function Tasks({ project, view, onOpen }) {
-  const members = useMembers();
   const [search, setSearch] = useState('');
   const [state, setState] = useState('all');
   const [assigneeId, setAssigneeId] = useState('');
@@ -82,7 +80,7 @@ function Tasks({ project, view, onOpen }) {
           hideLabel
           options={[
             { value: '', label: 'Anyone' },
-            ...(members.data ?? []).map((m) => ({ value: m.id, label: m.fullName })),
+            ...project.members.map((m) => ({ value: m.id, label: m.fullName })),
           ]}
           value={assigneeId}
           onChange={(event) => setAssigneeId(event.target.value)}
@@ -151,10 +149,7 @@ export function ProjectPage() {
   const [creating, setCreating] = useState(false);
   const [archiving, setArchiving] = useState(false);
   const { taskId, openTask, closeTask } = useTaskPanel();
-  const project = useQuery({
-    queryKey: ['projects', 'detail', projectId],
-    queryFn: () => getProject(projectId),
-  });
+  const project = useProject(projectId);
   const archive = useWorkMutation((archived) => setProjectArchived(projectId, archived), {
     onSuccess: () => setArchiving(false),
   });

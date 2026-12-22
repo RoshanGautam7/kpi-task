@@ -31,6 +31,7 @@ npm run dev:frontend   # app on http://localhost:5173 (second terminal)
 ## Who sees what
 
 - Every member sees and edits every project and its tasks.
+- A project task can only be assigned to people on that project.
 - A task without a project is personal: only its creator and assignees see it.
 - Tasks and projects are archived, never deleted.
 

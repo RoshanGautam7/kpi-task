@@ -16,6 +16,9 @@ const me = {
   active: true,
 };
 
+// On the team, but not on the project.
+const outsider = { ...me, id: 'out', username: 'outsider', fullName: 'Not On Project' };
+
 const task = (id, title, extra) => ({
   id,
   number: Number(id.slice(1)),
@@ -56,7 +59,7 @@ async function stubWork(page) {
     const replies = {
       'auth/csrf': { csrfToken: 'test-csrf' },
       'auth/refresh': { accessToken: 'test-access', user: me },
-      'team/members': { items: [me] },
+      'team/members': { items: [me, outsider] },
       dashboard: {
         counts: { open: 2, overdue: 0, dueSoon: 1, completed: 0, activeProjects: 1 },
         upcoming: tasks,
@@ -109,6 +112,22 @@ test('a task opens from a list and can be linked to', async ({ page }) => {
   await page.getByRole('button', { name: 'Draft the home page copy' }).click();
   await expect(page).toHaveURL(/task=t1/);
   await expect(page.getByRole('dialog').getByLabel('Title')).toHaveValue(tasks[0].title);
+});
+
+test('a project task offers only the people on the project', async ({ page }) => {
+  await page.goto('/projects/p1');
+  await page.getByRole('button', { name: 'New task' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('checkbox', { name: 'Founder' })).toBeChecked();
+  await expect(dialog.getByRole('checkbox', { name: 'Not On Project' })).toHaveCount(0);
+});
+
+test('a personal task offers the whole team', async ({ page }) => {
+  await page.goto('/tasks');
+  await page.getByRole('button', { name: 'New task' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: 'Select all' }).click();
+  await expect(dialog.getByRole('checkbox', { name: 'Not On Project' })).toBeChecked();
 });
 
 test('the board scrolls inside the page and cards can be dragged', async ({ page, isMobile }) => {

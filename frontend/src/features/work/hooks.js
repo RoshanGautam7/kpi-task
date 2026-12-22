@@ -2,11 +2,19 @@ import { useCallback } from 'react';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router';
 import { listMembers } from '@/api/auth';
+import { getProject } from '@/api/work';
 import { useToast } from '@/components/ui/Toast';
 import { toFormMessage } from '@/lib/formErrors';
 
 export const useMembers = () =>
   useQuery({ queryKey: ['team', 'members'], queryFn: listMembers, select: (data) => data.items });
+
+export const useProject = (id) =>
+  useQuery({
+    queryKey: ['projects', 'detail', id],
+    queryFn: () => getProject(id),
+    enabled: Boolean(id),
+  });
 
 /** Counts, progress and lists all derive from tasks, so they are refreshed together. */
 export function useRefreshWork() {

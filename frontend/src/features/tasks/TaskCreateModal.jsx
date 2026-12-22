@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useForm } from 'react-hook-form';
+import { useForm, useWatch } from 'react-hook-form';
 import { useQuery } from '@tanstack/react-query';
 import { createTask, listProjects } from '@/api/work';
 import { Alert } from '@/components/ui/Alert';
@@ -11,7 +11,7 @@ import { Textarea } from '@/components/ui/Textarea';
 import { useToast } from '@/components/ui/Toast';
 import { useAuth } from '@/contexts/AuthContext';
 import { PRIORITIES } from '@/features/work/constants';
-import { useRefreshWork } from '@/features/work/hooks';
+import { useProject, useRefreshWork } from '@/features/work/hooks';
 import { MemberPicker } from '@/features/work/MemberPicker';
 import { toFormMessage } from '@/lib/formErrors';
 
@@ -26,19 +26,26 @@ function CreateForm({ projectId, onDone }) {
     enabled: !projectId,
   });
   const {
+    control,
     register,
     handleSubmit,
     setError,
     formState: { errors, isSubmitting },
   } = useForm({ defaultValues: { priority: 'MEDIUM', projectId: '' } });
+  const picked = useWatch({ control, name: 'projectId' });
+  const chosenId = projectId ?? (picked || null);
+  const chosen = useProject(chosenId);
+  // A project task can only go to people on that project.
+  const only = chosenId ? (chosen.data?.members.map((member) => member.id) ?? []) : undefined;
+  const assignees = only ? assigneeIds.filter((id) => only.includes(id)) : assigneeIds;
 
   const onSubmit = async (values) => {
     try {
       await createTask({
         ...values,
-        projectId: projectId ?? (values.projectId || null),
+        projectId: chosenId,
         dueDate: values.dueDate || null,
-        assigneeIds,
+        assigneeIds: assignees,
       });
       toast({ title: 'Task created', description: values.title, tone: 'success' });
       await refresh();
@@ -73,12 +80,12 @@ function CreateForm({ projectId, onDone }) {
         <Select label="Priority" options={PRIORITIES} {...register('priority')} />
         <Input label="Due date" type="date" {...register('dueDate')} />
       </div>
-      <MemberPicker label="Assignees" value={assigneeIds} onChange={setAssigneeIds} />
+      <MemberPicker label="Assignees" value={assignees} onChange={setAssigneeIds} only={only} />
       <div className="flex justify-end gap-2">
         <Button variant="secondary" onClick={onDone}>
           Cancel
         </Button>
-        <Button type="submit" loading={isSubmitting}>
+        <Button type="submit" loading={isSubmitting} disabled={Boolean(chosenId) && !chosen.data}>
           Create task
         </Button>
       </div>
