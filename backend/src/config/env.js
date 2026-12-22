@@ -13,7 +13,6 @@ const schema = z
     PORT: z.coerce.number().int().min(1).max(65535).default(4000),
     APP_NAME: z.string().trim().min(1).max(80).default('WorkFlow CRM'),
     DATABASE_URL: databaseUrl,
-    WORKER_DATABASE_URL: databaseUrl,
     FRONTEND_URL: z
       .url({ protocol: /^https?$/ })
       .refine((value) => URL.parse(value)?.origin === value, 'must be an origin without a path'),
@@ -32,14 +31,12 @@ const schema = z
     }
     if (env.NODE_ENV !== 'production') return;
 
-    for (const name of ['DATABASE_URL', 'WORKER_DATABASE_URL']) {
-      const password = URL.parse(env[name])?.password ?? '';
-      if (password.length < MIN_PRODUCTION_PASSWORD || PLACEHOLDER.test(password)) {
-        fail(
-          name,
-          `needs a non-example password of at least ${MIN_PRODUCTION_PASSWORD} characters`,
-        );
-      }
+    const password = URL.parse(env.DATABASE_URL)?.password ?? '';
+    if (password.length < MIN_PRODUCTION_PASSWORD || PLACEHOLDER.test(password)) {
+      fail(
+        'DATABASE_URL',
+        `needs a non-example password of at least ${MIN_PRODUCTION_PASSWORD} characters`,
+      );
     }
     for (const name of SECRET_NAMES) {
       if (PLACEHOLDER.test(env[name] ?? '')) fail(name, 'must not be an example value');

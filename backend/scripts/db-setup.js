@@ -54,9 +54,7 @@ function roleUrl(variable, role, name = database) {
 const urls = {
   DATABASE_URL: roleUrl('DATABASE_URL', 'wf_app'),
   MIGRATION_DATABASE_URL: roleUrl('MIGRATION_DATABASE_URL', 'wf_migrator'),
-  WORKER_DATABASE_URL: roleUrl('WORKER_DATABASE_URL', 'wf_worker'),
   ...(!production && {
-    TEST_DATABASE_URL: roleUrl('TEST_DATABASE_URL', 'wf_test', 'workflow_test'),
     TEST_ADMIN_DATABASE_URL: roleUrl('TEST_ADMIN_DATABASE_URL', 'wf_migrator', 'workflow_test'),
   }),
 };

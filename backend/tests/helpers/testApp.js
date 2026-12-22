@@ -7,7 +7,6 @@ import { createTokenService } from '../../src/lib/tokens.js';
 export const testSettings = {
   NODE_ENV: 'test',
   DATABASE_URL: 'postgresql://user:unused@127.0.0.1:5433/unused',
-  WORKER_DATABASE_URL: 'postgresql://worker:unused@127.0.0.1:5433/unused',
   FRONTEND_URL: 'http://localhost:5173',
   JWT_ACCESS_SECRET: 'test-access-0123456789-0123456789',
   REFRESH_TOKEN_PEPPER: 'test-pepper-0123456789-0123456789',

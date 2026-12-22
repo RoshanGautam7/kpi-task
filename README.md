@@ -1,17 +1,20 @@
 # WorkFlow CRM
 
-Multi-tenant project, task, personal to-do and performance management. *Working name, configurable.*
+Project and task management for one small team. Everyone has the same permissions.
+*Working name, configurable with `APP_NAME` and `VITE_APP_NAME`.*
 
-**Current state:** accounts and sessions work locally (Phase 3, partly complete). There are no workspace, project or task features yet. See [implementation status](docs/IMPLEMENTATION_STATUS.md).
+**Built so far:** sign-in, accounts and team members. Projects and tasks are not built yet.
 
 ## Requirements
 
 - Node.js 24.15 or later
 - Docker with Compose (for PostgreSQL)
 
-## Quick start
+## First-time setup
 
-See [DEVELOPMENT](docs/DEVELOPMENT.md) for the first-time setup of the two `.env` files, then:
+1. Copy `.env.example` to `.env` and set `POSTGRES_PASSWORD`.
+2. Copy `backend/.env.example` to `backend/.env`. `db:setup` fills in the database
+   passwords and secrets.
 
 ```sh
 npm run setup          # install backend and frontend dependencies
@@ -22,17 +25,19 @@ npm run dev:backend    # API on http://127.0.0.1:4000
 npm run dev:frontend   # app on http://localhost:5173 (second terminal)
 ```
 
-## Documentation
+## Accounts
 
-| Document | Contents |
-|---|---|
-| [DEVELOPMENT](docs/DEVELOPMENT.md) | Setup, commands, troubleshooting |
-| [MASTER_SPECIFICATION](docs/MASTER_SPECIFICATION.md) | Requirements |
-| [ARCHITECTURE](docs/ARCHITECTURE.md) | System design and API map |
-| [DESIGN](docs/DESIGN.md) | Visual direction, tokens and layout |
-| [DATABASE](docs/DATABASE.md) | Schema and isolation design |
-| [DATABASE_SECURITY](docs/DATABASE_SECURITY.md) | Roles, RLS, triggers, constraints, verification |
-| [BUSINESS_RULES](docs/BUSINESS_RULES.md) | Behaviour rules |
-| [SECURITY](docs/SECURITY.md) | Security and permissions |
-| [AUTHENTICATION](docs/AUTHENTICATION.md) | Accounts, sessions and email as built |
-| [IMPLEMENTATION_ROADMAP](docs/IMPLEMENTATION_ROADMAP.md) | Phases and status |
+- Members add each other on the Team page and sign in with an email or username.
+- Five wrong passwords in a row lock an account until a teammate unlocks it.
+- If everyone is locked out: `npm run user -- unlock <username>`.
+- No email is sent. A teammate sets a new password for anyone who forgets theirs.
+
+## Checks
+
+```sh
+npm run lint
+npm run format:check
+npm test              # database tests run in CI (INTEGRATION_DB=1)
+npm run test:e2e
+npm run build
+```

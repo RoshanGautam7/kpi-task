@@ -1,6 +1,6 @@
 /*
  * "Clear blue": white and cool-grey surfaces, slate ink, one blue accent.
- * Text and background pairs target WCAG AA contrast. See docs/DESIGN.md.
+ * Text and background pairs target WCAG AA contrast.
  */
 :root {
   color-scheme: light;

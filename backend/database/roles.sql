@@ -1,13 +1,13 @@
 -- Cluster roles. Run as a superuser through scripts/db-setup.js; safe to rerun.
--- Passwords are set by the script and never stored here. See docs/DATABASE_SECURITY.md section 1.
+-- Passwords are set by the script and never stored here.
 DO $$
 DECLARE r record;
 BEGIN
   FOR r IN SELECT * FROM (VALUES
     ('wf_migrator', 'LOGIN BYPASSRLS'),
     ('wf_app',      'LOGIN NOBYPASSRLS'),
-    ('wf_worker',   'LOGIN BYPASSRLS'),
-    ('wf_definer',  'NOLOGIN BYPASSRLS')
+    -- Unused, but an applied migration checks that it exists.
+    ('wf_worker',   'NOLOGIN NOBYPASSRLS')
   ) AS v(name, attributes)
   LOOP
     IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r.name) THEN
@@ -17,6 +17,3 @@ BEGIN
                    r.name, r.attributes);
   END LOOP;
 END $$;
-
--- Lets migrations hand functions to wf_definer without inheriting its rights.
-GRANT wf_definer TO wf_migrator WITH INHERIT FALSE, SET TRUE;

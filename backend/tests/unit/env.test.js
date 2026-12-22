@@ -10,14 +10,12 @@ const valid = {
   ...secrets,
   NODE_ENV: 'development',
   DATABASE_URL: 'postgresql://workflow:abc123@127.0.0.1:5433/workflow_dev',
-  WORKER_DATABASE_URL: 'postgresql://worker:abc123@127.0.0.1:5433/workflow_dev',
   FRONTEND_URL: 'http://localhost:5173',
 };
 const production = {
   ...secrets,
   NODE_ENV: 'production',
   DATABASE_URL: 'postgresql://workflow:Zk8vQ2mN7xLp4RtY@127.0.0.1:5432/workflow',
-  WORKER_DATABASE_URL: 'postgresql://worker:Hs3dW9qB5nCv1JkM@127.0.0.1:5432/workflow',
   FRONTEND_URL: 'https://crm.test',
 };
 
@@ -77,7 +75,7 @@ describe('parseEnv', () => {
     expect(error.message).not.toContain('leakme');
   });
 
-  it.each([...Object.keys(secrets), 'WORKER_DATABASE_URL'])('requires %s', (name) => {
+  it.each(Object.keys(secrets))('requires %s', (name) => {
     expect(() => parseEnv({ ...valid, [name]: undefined })).toThrow(name);
   });
 
