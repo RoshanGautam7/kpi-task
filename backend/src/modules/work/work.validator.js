@@ -25,6 +25,14 @@ const line = text(200)
   .regex(/^[^\r\n\t]*$/, 'Must be a single line');
 const fileName = line.refine((value) => !/[/\\]/.test(value), 'Must be a file name, not a path');
 const day = z.iso.date().nullable();
+const isZone = (value) => {
+  try {
+    new Intl.DateTimeFormat('en-CA', { timeZone: value });
+    return true;
+  } catch {
+    return false;
+  }
+};
 const ids = z
   .array(z.guid())
   .max(100)
@@ -133,5 +141,12 @@ export const schemas = {
   // The body is the file itself; only its name travels in the address.
   addFile: { params: byId, query: z.strictObject({ name: fileName }) },
 
+  kpi: {
+    query: z.strictObject({
+      today,
+      period: z.enum(['month', 'last_month', 'last_90_days', 'all']).default('month'),
+      zone: z.string().max(64).refine(isZone, 'Unknown timezone').default('UTC'),
+    }),
+  },
   dashboard: { query: z.strictObject({ today }) },
 };

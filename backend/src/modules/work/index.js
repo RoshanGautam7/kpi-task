@@ -1,4 +1,5 @@
 import { createDashboardService } from './dashboard.service.js';
+import { createKpiService } from './kpi.service.js';
 import { createProjectService } from './project.service.js';
 import { createTaskService } from './task.service.js';
 
@@ -7,5 +8,6 @@ export function createWorkServices({ db, clock }) {
     projects: createProjectService({ db, clock }),
     tasks: createTaskService({ db, clock }),
     dashboard: createDashboardService({ db, clock }),
+    kpi: createKpiService({ db, clock }),
   };
 }

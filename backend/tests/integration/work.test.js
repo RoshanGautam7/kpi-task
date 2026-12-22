@@ -392,6 +392,112 @@ describe.skipIf(!RUN_DB)('projects and tasks (integration)', () => {
     });
   });
 
+  it('talks to the database in UTC, so instants are stored as they happened', async () => {
+    const [{ zone }] = await h.db.transaction(
+      (tx) => tx.$queryRaw`SELECT current_setting('TimeZone') AS zone`,
+    );
+    expect(zone).toBe('UTC');
+  });
+
+  describe('KPI', () => {
+    // today is 15 June 2030
+    let projectId;
+    beforeEach(async () => {
+      projectId = (await project({ memberIds: [other] })).id;
+    });
+
+    const due = (title, dueDate, data) =>
+      task({ title, dueDate, projectId, assigneeIds: [me], ...data });
+    const done = async (title, dueDate, completedAt, data) => {
+      const created = await due(title, dueDate, { status: 'COMPLETED', ...data });
+      await admin.query('UPDATE tasks SET completed_at = $1 WHERE id = $2', [
+        completedAt,
+        created.id,
+      ]);
+      return created;
+    };
+    const report = (query) => h.work.kpi.report({ today: TODAY, zone: 'UTC', ...query });
+    const of = async (userId, query) =>
+      (await report(query)).people.find((row) => row.person.id === userId);
+
+    it('separates on time, late, overdue and not yet due', async () => {
+      await done('early', '2030-06-10', '2030-06-08T10:00:00Z');
+      await done('on the day', '2030-06-10', '2030-06-10T23:00:00Z');
+      await done('late', '2030-06-10', '2030-06-13T10:00:00Z');
+      await due('overdue', '2030-06-14');
+      await due('due today', TODAY);
+      await due('cancelled', '2030-06-01', { status: 'CANCELLED' });
+
+      const mine = await of(me);
+      expect(mine).toMatchObject({ onTime: 2, late: 1, overdue: 1, pending: 1, rate: 50 });
+      expect(mine.missed.map((t) => [t.title, t.daysLate])).toEqual([
+        ['late', 3],
+        ['overdue', 1],
+      ]);
+      expect((await report()).team).toMatchObject({ onTime: 2, late: 1, overdue: 1, rate: 50 });
+      expect(await of(other)).toMatchObject({ onTime: 0, rate: null, missed: [] });
+    });
+
+    it('counts a shared task for each person but once for the team', async () => {
+      await done('together', '2030-06-10', '2030-06-09T10:00:00Z', { assigneeIds: [me, other] });
+
+      expect(await of(me)).toMatchObject({ onTime: 1, rate: 100 });
+      expect(await of(other)).toMatchObject({ onTime: 1, rate: 100 });
+      expect((await report()).team.onTime).toBe(1);
+    });
+
+    it('judges the completion day in the team’s timezone', async () => {
+      // 20:00 UTC on the 10th is already the 11th in Kathmandu.
+      await done('evening', '2030-06-10', '2030-06-10T20:00:00Z');
+
+      expect(await of(me)).toMatchObject({ onTime: 1, late: 0 });
+      expect(await of(me, { zone: 'Asia/Kathmandu' })).toMatchObject({ onTime: 0, late: 1 });
+    });
+
+    it('picks tasks by their due date within the period', async () => {
+      await done('may', '2030-05-31', '2030-05-30T10:00:00Z');
+      await due('june', '2030-06-30');
+      await due('long ago', '2030-01-01');
+
+      expect(await report({ period: 'month' })).toMatchObject({
+        from: '2030-06-01',
+        to: '2030-06-30',
+        team: { onTime: 0, pending: 1, overdue: 0 },
+      });
+      expect(await report({ period: 'last_month' })).toMatchObject({
+        from: '2030-05-01',
+        to: '2030-05-31',
+        team: { onTime: 1 },
+      });
+      expect((await report({ period: 'last_90_days' })).team).toMatchObject({
+        onTime: 1,
+        overdue: 0,
+      });
+      expect((await report({ period: 'all' })).team).toMatchObject({
+        onTime: 1,
+        pending: 1,
+        overdue: 1,
+      });
+    });
+
+    it('reports work with no due date without scoring it', async () => {
+      await done('whenever', null, '2030-06-02T10:00:00Z');
+      await due('someday', null);
+
+      expect(await of(me)).toMatchObject({ noDueDate: 1, onTime: 0, rate: null });
+    });
+
+    it('leaves out personal tasks and keeps finished work after archiving', async () => {
+      await task({ title: 'private', dueDate: '2030-06-01', assigneeIds: [me] });
+      const finished = await done('finished', '2030-06-10', '2030-06-09T10:00:00Z');
+      const dropped = await due('dropped', '2030-06-01');
+      await h.work.tasks.archive(me, finished.id);
+      await h.work.tasks.archive(me, dropped.id);
+
+      expect((await report()).team).toMatchObject({ onTime: 1, overdue: 0 });
+    });
+  });
+
   describe('HTTP wiring', () => {
     let token;
     const call = (method, path) => {
@@ -433,6 +539,14 @@ describe.skipIf(!RUN_DB)('projects and tasks (integration)', () => {
         expect([path, res.status]).toEqual([path, 200]);
         expect(res.headers['cache-control']).toBe('no-store');
       }
+    });
+
+    it('serves the KPI report and refuses an unknown timezone', async () => {
+      const good = await call('get', '/kpi?period=all&zone=Asia%2FKathmandu');
+      expect(good.status).toBe(200);
+      expect(good.body.data).toMatchObject({ period: 'all', from: null, team: { rate: null } });
+      expect((await call('get', '/kpi?zone=Mars%2FBase')).status).toBe(400);
+      expect((await request(h.app).get('/api/v1/kpi')).status).toBe(401);
     });
 
     it('uploads and downloads a file, and deletes', async () => {

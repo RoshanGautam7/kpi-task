@@ -37,6 +37,12 @@ npm run dev:frontend   # app on http://localhost:5173 (second terminal)
 - Deleting is permanent and takes the checklist, comments, files and history with it. A project with a completed task cannot be deleted. Who deleted what stays in the audit log.
 - Tasks can carry files (documents, images and zip, 10 MB each, 20 per task). They are stored in the database, so database backups include them. A reverse proxy in front of the API must allow request bodies of 10 MB.
 
+## KPI
+
+- Each project task is judged by its due date: finished on time (on or before that day), finished late, or overdue. A shared task counts for everyone on it.
+- Personal and cancelled tasks are left out. Tasks without a due date are listed but not scored.
+- The figures follow the tasks as they are now, so changing a due date or deleting a task changes them.
+
 ## Accounts
 
 - Members add each other on the Team page and sign in with an email or username.

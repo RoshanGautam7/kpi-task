@@ -23,7 +23,7 @@ export function useRefreshWork() {
     // `goneId` is something just deleted, which must not be asked for again.
     (goneId) =>
       Promise.all(
-        ['tasks', 'projects', 'dashboard'].map((key) =>
+        ['tasks', 'projects', 'dashboard', 'kpi'].map((key) =>
           queryClient.invalidateQueries({
             queryKey: [key],
             predicate: (query) => !goneId || query.queryKey[2] !== goneId,

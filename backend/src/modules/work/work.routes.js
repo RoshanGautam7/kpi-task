@@ -8,12 +8,12 @@ import { schemas } from './work.validator.js';
 
 /** Projects, tasks and the dashboard. Everything here requires an access token. */
 export function workRoutes({ env, auth, work }) {
-  const { projects, tasks, dashboard } = work;
+  const { projects, tasks, dashboard, kpi } = work;
   const router = Router();
   const signedIn = authenticate(auth);
   const origin = requireOrigin(env.FRONTEND_URL);
 
-  router.use(['/projects', '/tasks', '/dashboard'], (req, res, next) => {
+  router.use(['/projects', '/tasks', '/dashboard', '/kpi'], (req, res, next) => {
     res.setHeader('Cache-Control', 'no-store');
     next();
   });
@@ -34,6 +34,7 @@ export function workRoutes({ env, auth, work }) {
   const write = (method, path, schema, key, handler, status) =>
     router[method](path, origin, signedIn, validate(schema), respond(key, handler, status));
 
+  read('/kpi', schemas.kpi, null, (r) => kpi.report(r.query));
   read('/dashboard', schemas.dashboard, null, (r) => dashboard.summary(r.userId, r.query));
 
   read('/projects', schemas.listProjects, null, (r) => projects.list(r.query));

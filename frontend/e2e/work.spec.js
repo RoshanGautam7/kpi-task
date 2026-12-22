@@ -62,6 +62,44 @@ async function stubWork(page) {
       'auth/csrf': { csrfToken: 'test-csrf' },
       'auth/refresh': { accessToken: 'test-access', user: me },
       'team/members': { items: [me, outsider] },
+      kpi: {
+        period: 'month',
+        from: '2030-01-01',
+        to: '2030-01-31',
+        team: { onTime: 3, late: 1, overdue: 0, pending: 2, noDueDate: 0, rate: 75 },
+        people: [
+          {
+            person: me,
+            onTime: 3,
+            late: 1,
+            overdue: 0,
+            pending: 2,
+            noDueDate: 0,
+            rate: 75,
+            missed: [
+              {
+                id: 't1',
+                number: 1,
+                title: 'Draft the home page copy',
+                projectName: 'Website relaunch',
+                dueDate: '2030-01-10',
+                completedOn: '2030-01-12',
+                daysLate: 2,
+              },
+            ],
+          },
+          {
+            person: outsider,
+            onTime: 0,
+            late: 0,
+            overdue: 0,
+            pending: 0,
+            noDueDate: 0,
+            rate: null,
+            missed: [],
+          },
+        ],
+      },
       dashboard: {
         counts: { open: 2, overdue: 0, dueSoon: 1, completed: 0, activeProjects: 1 },
         upcoming: tasks,
@@ -204,6 +242,17 @@ test('deleting a project asks first', async ({ page }) => {
   await page.getByRole('button', { name: 'Delete permanently' }).click();
   expect((await deleted).url()).toContain('/projects/p1');
   await expect(page).toHaveURL(/\/projects$/);
+});
+
+test('the KPI page shows who missed a deadline', async ({ page }) => {
+  await page.goto('/kpi');
+  await expect(page.getByRole('list', { name: 'Team totals' })).toContainText('75%');
+  await page.getByRole('button', { name: '1 missed deadline' }).click();
+  await expect(page.getByText('finished 2 days late')).toBeVisible();
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
+
+  await page.getByRole('button', { name: 'Draft the home page copy' }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
 });
 
 test('the board scrolls inside the page and cards can be dragged', async ({ page, isMobile }) => {

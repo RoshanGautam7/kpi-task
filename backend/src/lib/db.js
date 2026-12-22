@@ -8,6 +8,9 @@ const QUERY_TIMEOUT_MS = 5000;
 function createClient(connectionString) {
   const adapter = new PrismaPg({
     connectionString,
+    // The adapter reads and writes timestamps as UTC whatever the server's
+    // timezone is, so the session has to be UTC too.
+    options: '-c TimeZone=UTC',
     connectionTimeoutMillis: CONNECT_TIMEOUT_MS,
     query_timeout: QUERY_TIMEOUT_MS,
   });
