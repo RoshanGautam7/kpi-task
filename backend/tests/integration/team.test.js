@@ -33,6 +33,7 @@ describe.skipIf(!RUN_DB)('team members (integration)', () => {
   const seedTeam = async () => {
     await h.service.register(founder, meta);
     const owner = await h.service.login({ email: founder.email, password: founder.password }, meta);
+    h.mails.length = 0; // drop the verification email, which also carries a token
     await h.service.createInvitation({ email: 'mate@team.test' }, owner.user.id, meta);
     const token = tokenFromMail(h.mails.find((m) => tokenFromMail(m)));
     const mate = await h.service.acceptInvitation(
