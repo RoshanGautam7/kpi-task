@@ -1,5 +1,5 @@
 import { useForm } from 'react-hook-form';
-import { Link, useLocation, useNavigate } from 'react-router';
+import { useLocation, useNavigate } from 'react-router';
 import { AuthCard } from '@/components/auth/AuthCard';
 import { Alert } from '@/components/ui/Alert';
 import { Button } from '@/components/ui/Button';
@@ -21,12 +21,12 @@ export function LoginPage() {
     formState: { errors, isSubmitting },
   } = useForm();
 
-  const onSubmit = async ({ email, password }) => {
+  const onSubmit = async ({ identifier, password }) => {
     try {
-      await login(email, password);
+      await login(identifier, password);
       navigate(from, { replace: true });
     } catch (error) {
-      setError('root', { message: toFormMessage(error, 'Email or password is incorrect.') });
+      setError('root', { message: toFormMessage(error, 'The sign-in details are incorrect.') });
     }
   };
 
@@ -35,26 +35,20 @@ export function LoginPage() {
       <form onSubmit={handleSubmit(onSubmit)} className="grid gap-4" noValidate>
         <Alert>{errors.root?.message}</Alert>
         <Input
-          label="Email"
-          type="email"
-          autoComplete="email"
-          error={errors.email?.message}
-          {...register('email', { required: 'Enter your email address' })}
+          label="Email or username"
+          autoComplete="username"
+          autoCapitalize="none"
+          spellCheck={false}
+          error={errors.identifier?.message}
+          {...register('identifier', { required: 'Enter your email or username' })}
         />
-        <div className="grid gap-1.5">
-          <PasswordInput
-            label="Password"
-            autoComplete="current-password"
-            error={errors.password?.message}
-            {...register('password', { required: 'Enter your password' })}
-          />
-          <Link
-            to="/forgot-password"
-            className="text-muted hover:text-ink justify-self-end text-xs"
-          >
-            Forgot password?
-          </Link>
-        </div>
+        <PasswordInput
+          label="Password"
+          autoComplete="current-password"
+          hint="Forgot it? Ask a teammate to set a new one."
+          error={errors.password?.message}
+          {...register('password', { required: 'Enter your password' })}
+        />
         <Button type="submit" loading={isSubmitting} className="mt-1 w-full">
           Sign in
         </Button>

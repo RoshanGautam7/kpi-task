@@ -29,11 +29,13 @@ const fullName = z
       .regex(/^[^\p{Cc}]+$/u, 'Must not contain control characters'),
   );
 
-const token = z
+const username = z
   .string()
-  .min(20)
-  .max(200)
-  .regex(/^[A-Za-z0-9_-]+$/);
+  .trim()
+  .toLowerCase()
+  .regex(/^[a-z0-9._-]{3,30}$/, 'Use 3 to 30 letters, numbers, dots, dashes or underscores');
+
+const memberParams = z.strictObject({ id: z.guid() });
 
 const page = z.strictObject({
   page: z.coerce.number().int().min(1).max(10_000).default(1),
@@ -51,14 +53,15 @@ export const schemas = {
   },
   list: { query: page },
   sessionId: { params: z.strictObject({ sessionId: z.guid() }), body: z.strictObject({}) },
-  register: { body: z.strictObject({ email, password: newPassword, fullName }) },
   // No password policy here: it would reveal the rules of existing accounts.
-  login: { body: z.strictObject({ email, password: z.string().min(1).max(128) }) },
-  email: { body: z.strictObject({ email }) },
-  token: { body: z.strictObject({ token }) },
-  resetPassword: { body: z.strictObject({ token, password: newPassword }) },
-  acceptInvite: { body: z.strictObject({ token, password: newPassword, fullName }) },
-  invitationId: { params: z.strictObject({ id: z.guid() }), body: z.strictObject({}) },
-  memberId: { params: z.strictObject({ id: z.guid() }), body: z.strictObject({}) },
+  login: {
+    body: z.strictObject({
+      identifier: z.string().trim().toLowerCase().min(1).max(254),
+      password: z.string().min(1).max(128),
+    }),
+  },
+  addMember: { body: z.strictObject({ fullName, username, email, password: newPassword }) },
+  memberId: { params: memberParams, body: z.strictObject({}) },
+  memberPassword: { params: memberParams, body: z.strictObject({ password: newPassword }) },
   empty: { body: z.strictObject({}) },
 };

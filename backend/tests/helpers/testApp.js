@@ -12,7 +12,6 @@ export const testSettings = {
   JWT_ACCESS_SECRET: 'test-access-0123456789-0123456789',
   REFRESH_TOKEN_PEPPER: 'test-pepper-0123456789-0123456789',
   CSRF_SECRET: 'test-csrf-0123456789-0123456789-01',
-  MAIL_ENCRYPTION_KEY: 'test-mail-0123456789-0123456789-01',
 };
 
 export const testEnv = parseEnv(testSettings);

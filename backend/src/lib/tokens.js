@@ -1,11 +1,4 @@
-import {
-  createCipheriv,
-  createDecipheriv,
-  createHash,
-  createHmac,
-  randomBytes,
-  timingSafeEqual,
-} from 'node:crypto';
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { jwtVerify, SignJWT } from 'jose';
 
 export const ACCESS_TOKEN_SECONDS = 10 * 60;
@@ -21,7 +14,6 @@ export function safeEqual(a, b) {
 /** All secret-dependent operations, bound once to the configured keys. */
 export function createTokenService(env) {
   const accessKey = new TextEncoder().encode(env.JWT_ACCESS_SECRET);
-  const mailKey = createHash('sha256').update(env.MAIL_ENCRYPTION_KEY).digest();
   const hmac = (key, value) => createHmac('sha256', key).update(value).digest('base64url');
 
   return {
@@ -64,23 +56,6 @@ export function createTokenService(env) {
       const [nonce, signature, extra] = String(token).split('.');
       if (!nonce || !signature || extra !== undefined) return false;
       return safeEqual(signature, hmac(env.CSRF_SECRET, `${sessionId}.${nonce}`));
-    },
-
-    /** Queued mail contains raw tokens, so it is encrypted while it waits. */
-    seal(value) {
-      const iv = randomBytes(12);
-      const cipher = createCipheriv('aes-256-gcm', mailKey, iv);
-      const data = Buffer.concat([cipher.update(JSON.stringify(value)), cipher.final()]);
-      return Buffer.concat([iv, cipher.getAuthTag(), data]).toString('base64');
-    },
-    open(sealed) {
-      const bytes = Buffer.from(sealed, 'base64');
-      const decipher = createDecipheriv('aes-256-gcm', mailKey, bytes.subarray(0, 12), {
-        authTagLength: 16,
-      });
-      decipher.setAuthTag(bytes.subarray(12, 28));
-      const data = Buffer.concat([decipher.update(bytes.subarray(28)), decipher.final()]);
-      return JSON.parse(data.toString());
     },
   };
 }

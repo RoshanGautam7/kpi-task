@@ -6,12 +6,12 @@ import { validate } from '../../middleware/validate.js';
 import { createAuthController } from './auth.controller.js';
 import { schemas } from './auth.validator.js';
 
-/** `logout-all` and everything under `/users/me` require an access token. */
+/** `logout-all` and everything under `/users/me` and `/team` require an access token. */
 export function authRoutes({ env, service, account, team, tokens, limits }) {
   const controller = createAuthController(service, account, team);
   const { limit, limitAccount, limitUser } = createRateLimits({
     limits,
-    hashEmail: tokens.hashEmail,
+    hashIdentifier: tokens.hashEmail,
   });
   const origin = requireOrigin(env.FRONTEND_URL);
   const signedIn = authenticate(service);
@@ -23,25 +23,11 @@ export function authRoutes({ env, service, account, team, tokens, limits }) {
   });
 
   const post = (path, ...handlers) => router.post(`/auth/${path}`, origin, ...handlers);
-  const byEmail = (path, name, schema, handler) =>
-    post(path, limit(name), validate(schema), limitAccount(name), handler);
 
-  post('register', limit('register'), validate(schemas.register), controller.register);
-  byEmail('login', 'login', schemas.login, controller.login);
-  byEmail('forgot-password', 'forgotPassword', schemas.email, controller.forgotPassword);
-  byEmail(
-    'resend-verification',
-    'resendVerification',
-    schemas.email,
-    controller.resendVerification,
-  );
-  post('verify-email', limit('token'), validate(schemas.token), controller.verifyEmail);
-  post('reset-password', limit('token'), validate(schemas.resetPassword), controller.resetPassword);
+  post('login', limit('login'), validate(schemas.login), limitAccount('login'), controller.login);
   post('refresh', limit('refresh'), validate(schemas.empty), requireCsrf, controller.refresh);
   post('logout', limit('refresh'), validate(schemas.empty), requireCsrf, controller.logout);
   post('logout-all', signedIn, validate(schemas.empty), controller.logoutAll);
-
-  router.get('/auth/status', limit('refresh'), controller.status);
   router.get('/auth/csrf', limit('refresh'), controller.csrf);
 
   router.get('/users/me', signedIn, controller.me);
@@ -62,34 +48,33 @@ export function authRoutes({ env, service, account, team, tokens, limits }) {
   );
   router.get('/users/me/login-history', signedIn, validate(schemas.list), controller.loginHistory);
 
-  // Invitations: members create, list and revoke; looking up and accepting are
-  // public, since the invitee has no account yet.
-  post(
-    'invitations',
+  // Team: every member has the same access.
+  router.get('/team/members', signedIn, controller.listMembers);
+  router.post(
+    '/team/members',
+    origin,
+    limit('members'),
     signedIn,
-    limit('invite'),
-    validate(schemas.email),
-    limitUser('invite'),
-    controller.createInvitation,
+    limitUser('members'),
+    validate(schemas.addMember),
+    controller.addMember,
   );
-  post('invitations/lookup', limit('token'), validate(schemas.token), controller.lookupInvitation);
-  post(
-    'invitations/accept',
-    limit('acceptInvite'),
-    validate(schemas.acceptInvite),
-    controller.acceptInvitation,
-  );
-  router.get('/auth/invitations', signedIn, validate(schemas.list), controller.listInvitations);
-  router.delete(
-    '/auth/invitations/:id',
+  router.post(
+    '/team/members/:id/unlock',
     origin,
     signedIn,
-    validate(schemas.invitationId),
-    controller.revokeInvitation,
+    validate(schemas.memberId),
+    controller.unlockMember,
   );
-
-  // Team roster: any member may view the team and remove another member.
-  router.get('/team/members', signedIn, controller.listMembers);
+  router.patch(
+    '/team/members/:id/password',
+    origin,
+    limit('members'),
+    signedIn,
+    limitUser('members'),
+    validate(schemas.memberPassword),
+    controller.setMemberPassword,
+  );
   router.delete(
     '/team/members/:id',
     origin,

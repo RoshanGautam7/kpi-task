@@ -28,12 +28,6 @@ export async function login(body) {
   return grant;
 }
 
-export async function acceptInvitation(body) {
-  const grant = await authFetch('/auth/invitations/accept', { method: 'POST', body, auth: false });
-  setAccessToken(grant.accessToken);
-  return grant;
-}
-
 export async function logout() {
   try {
     await authFetch('/auth/logout', { method: 'POST', body: {}, auth: false, csrf: true });
@@ -52,17 +46,6 @@ export async function logoutAll() {
 
 export const getMe = () => authFetch('/users/me', { auth: true });
 
-// --- Email and password flows ---------------------------------------------
-
-export const forgotPassword = (body) =>
-  authFetch('/auth/forgot-password', { method: 'POST', body, auth: false });
-export const resetPassword = (body) =>
-  authFetch('/auth/reset-password', { method: 'POST', body, auth: false });
-export const verifyEmail = (body) =>
-  authFetch('/auth/verify-email', { method: 'POST', body, auth: false });
-export const resendVerification = (body) =>
-  authFetch('/auth/resend-verification', { method: 'POST', body, auth: false });
-
 // --- Account management (authenticated) ------------------------------------
 
 export const changePassword = (body) =>
@@ -74,19 +57,13 @@ export const revokeSession = (id) =>
 export const loginHistory = (params) =>
   authFetch(`/users/me/login-history${query(params)}`, { auth: true });
 
-// --- Invitations ------------------------------------------------------------
-
-export const createInvitation = (body) =>
-  authFetch('/auth/invitations', { method: 'POST', body, auth: true });
-export const listInvitations = (params) =>
-  authFetch(`/auth/invitations${query(params)}`, { auth: true });
-export const revokeInvitation = (id) =>
-  authFetch(`/auth/invitations/${id}`, { method: 'DELETE', auth: true });
-export const lookupInvitation = (body) =>
-  authFetch('/auth/invitations/lookup', { method: 'POST', body, auth: false });
-
 // --- Team members -----------------------------------------------------------
 
 export const listMembers = () => authFetch('/team/members', { auth: true });
+export const addMember = (body) => authFetch('/team/members', { method: 'POST', body, auth: true });
+export const unlockMember = (id) =>
+  authFetch(`/team/members/${id}/unlock`, { method: 'POST', body: {}, auth: true });
+export const setMemberPassword = (id, body) =>
+  authFetch(`/team/members/${id}/password`, { method: 'PATCH', body, auth: true });
 export const removeMember = (id) =>
   authFetch(`/team/members/${id}`, { method: 'DELETE', auth: true });

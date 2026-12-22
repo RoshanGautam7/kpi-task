@@ -25,13 +25,7 @@ function sendSession(res, { refreshToken, expiresAt, ...body }, message) {
 }
 
 export function createAuthController(service, account, team) {
-  const accepted = (res, message) => sendSuccess(res, {}, message, 202);
-
   return {
-    async register(req, res) {
-      await service.register(req.validated.body, requestMeta(req));
-      accepted(res, 'Check your email to continue');
-    },
     async login(req, res) {
       sendSession(res, await service.login(req.validated.body, requestMeta(req)), 'Signed in');
     },
@@ -54,27 +48,13 @@ export function createAuthController(service, account, team) {
       clearSessionCookies(res);
       sendSuccess(res, {}, 'Signed out everywhere');
     },
-    async verifyEmail(req, res) {
-      await service.verifyEmail(req.validated.body, requestMeta(req));
-      sendSuccess(res, {}, 'Email verified');
-    },
-    async resendVerification(req, res) {
-      await service.resendVerification(req.validated.body);
-      accepted(res, 'If that account needs verification, an email is on its way');
-    },
-    async forgotPassword(req, res) {
-      await service.forgotPassword(req.validated.body);
-      accepted(res, 'If that account exists, a reset email is on its way');
-    },
-    async resetPassword(req, res) {
-      await service.resetPassword(req.validated.body, requestMeta(req));
-      clearSessionCookies(res);
-      sendSuccess(res, {}, 'Password changed. Sign in again.');
-    },
     async csrf(req, res) {
       const issued = await service.issueCsrf(readCookie(req, REFRESH_COOKIE));
       setCsrfCookie(res, issued);
       sendSuccess(res, { csrfToken: issued.csrfToken });
+    },
+    async me(req, res) {
+      sendSuccess(res, { user: await service.currentUser(req.auth.userId) });
     },
     async changePassword(req, res) {
       await account.changePassword(req.auth, req.validated.body, requestMeta(req));
@@ -92,43 +72,29 @@ export function createAuthController(service, account, team) {
     async loginHistory(req, res) {
       sendSuccess(res, await account.loginHistory(req.auth.userId, req.validated.query));
     },
-    async status(req, res) {
-      sendSuccess(res, await service.setupState());
-    },
-    async me(req, res) {
-      sendSuccess(res, { user: await service.currentUser(req.auth.userId) });
-    },
-    async createInvitation(req, res) {
-      const invitation = await service.createInvitation(
-        req.validated.body,
-        req.auth.userId,
-        requestMeta(req),
-      );
-      sendSuccess(res, { invitation }, 'Invitation sent', 201);
-    },
-    async listInvitations(req, res) {
-      sendSuccess(res, await service.listInvitations(req.validated.query));
-    },
-    async revokeInvitation(req, res) {
-      await service.revokeInvitation(req.auth.userId, req.validated.params.id, requestMeta(req));
-      sendSuccess(res, {}, 'Invitation revoked');
-    },
-    async lookupInvitation(req, res) {
-      sendSuccess(res, await service.lookupInvitation(req.validated.body));
-    },
     async listMembers(req, res) {
       sendSuccess(res, await team.listMembers());
+    },
+    async addMember(req, res) {
+      const member = await team.addMember(req.auth.userId, req.validated.body, requestMeta(req));
+      sendSuccess(res, { member }, 'Member added', 201);
+    },
+    async unlockMember(req, res) {
+      await team.unlockMember(req.auth.userId, req.validated.params.id, requestMeta(req));
+      sendSuccess(res, {}, 'Account unlocked');
+    },
+    async setMemberPassword(req, res) {
+      await team.setMemberPassword(
+        req.auth.userId,
+        req.validated.params.id,
+        req.validated.body,
+        requestMeta(req),
+      );
+      sendSuccess(res, {}, 'Password set');
     },
     async removeMember(req, res) {
       await team.removeMember(req.auth.userId, req.validated.params.id, requestMeta(req));
       sendSuccess(res, {}, 'Member removed');
-    },
-    async acceptInvitation(req, res) {
-      sendSession(
-        res,
-        await service.acceptInvitation(req.validated.body, requestMeta(req)),
-        'Welcome to the team',
-      );
     },
   };
 }

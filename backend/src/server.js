@@ -4,7 +4,6 @@ import { EnvError, parseEnv } from './config/env.js';
 import { createLogger } from './config/logger.js';
 import { UnsafeDatabaseRoleError } from './lib/databaseRole.js';
 import { createDb } from './lib/db.js';
-import { createMailer } from './lib/mailer.js';
 import { createTokenService } from './lib/tokens.js';
 import { createAccountService } from './modules/auth/account.service.js';
 import { createAuthService } from './modules/auth/auth.service.js';
@@ -27,9 +26,8 @@ try {
 const logger = createLogger({ level: env.LOG_LEVEL, pretty: env.NODE_ENV === 'development' });
 const db = createDb(env.DATABASE_URL);
 const tokens = createTokenService(env);
-const mailer = createMailer(env);
-const service = createAuthService({ db, tokens, mailer, env });
-const account = createAccountService({ db, mailer, env });
+const service = createAuthService({ db, tokens });
+const account = createAccountService({ db });
 const team = createTeamService({ db });
 
 const server = createApp({ env, logger, service, account, team, tokens }).listen(

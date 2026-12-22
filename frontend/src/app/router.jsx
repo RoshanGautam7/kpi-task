@@ -1,11 +1,7 @@
 import { createBrowserRouter } from 'react-router';
 import { RequireAnonymous, RequireAuth } from '@/components/auth/guards';
 import { AccountPage } from '@/features/account/AccountPage';
-import { AcceptInvitePage } from '@/features/auth/AcceptInvitePage';
-import { ForgotPasswordPage } from '@/features/auth/ForgotPasswordPage';
 import { LoginPage } from '@/features/auth/LoginPage';
-import { ResetPasswordPage } from '@/features/auth/ResetPasswordPage';
-import { VerifyEmailPage } from '@/features/auth/VerifyEmailPage';
 import { TeamPage } from '@/features/team/TeamPage';
 import { ComingSoonPage } from '@/features/system/ComingSoonPage';
 import { DashboardPage } from '@/features/dashboard/DashboardPage';
@@ -42,23 +38,10 @@ appChildren.push({
 });
 
 export const router = createBrowserRouter([
-  // Confirming an email works whether or not you are signed in.
-  { element: <AuthLayout />, children: [{ path: 'verify-email', element: <VerifyEmailPage /> }] },
-
-  // Sign-in, invitations and recovery: only for signed-out visitors.
+  // Signing in: only for signed-out visitors.
   {
     element: <RequireAnonymous />,
-    children: [
-      {
-        element: <AuthLayout />,
-        children: [
-          { path: 'login', element: <LoginPage /> },
-          { path: 'accept-invite', element: <AcceptInvitePage /> },
-          { path: 'forgot-password', element: <ForgotPasswordPage /> },
-          { path: 'reset-password', element: <ResetPasswordPage /> },
-        ],
-      },
-    ],
+    children: [{ element: <AuthLayout />, children: [{ path: 'login', element: <LoginPage /> }] }],
   },
 
   // The application shell: everything behind authentication.

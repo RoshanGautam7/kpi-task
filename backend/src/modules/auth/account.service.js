@@ -1,7 +1,6 @@
 // What a signed-in user can do with their own password and sessions.
 import { AppError, NotFoundError, UnauthorizedError } from '../../lib/errors.js';
 import { hashPassword, verifyPassword } from '../../lib/password.js';
-import { renderEmail } from './auth.emails.js';
 import { authRepository as repo } from './auth.repository.js';
 
 const wrongPassword = () =>
@@ -29,15 +28,7 @@ const publicLoginEvent = ({ id, outcome, ipAddress, userAgent, createdAt }) => (
   createdAt,
 });
 
-export function createAccountService({ db, mailer, env, clock = () => new Date() }) {
-  const notify = async (to, template) => {
-    try {
-      await mailer.send(renderEmail(env, { to, template }));
-    } catch {
-      // Best-effort notification; a delivery failure does not fail the change.
-    }
-  };
-
+export function createAccountService({ db, clock = () => new Date() }) {
   return {
     /** Keeps this session and ends every other one. */
     async changePassword({ userId, sessionId }, { currentPassword, newPassword }, meta) {
@@ -45,22 +36,18 @@ export function createAccountService({ db, mailer, env, clock = () => new Date()
       if (!(await verifyPassword(found.passwordHash, currentPassword))) throw wrongPassword();
       const passwordHash = await hashPassword(newPassword);
       const now = clock();
-      let email = null;
 
       await db.transaction(async (tx) => {
         const user = await repo.lockUser(tx, userId);
-        // A reset or another change may have won while the hash was computed.
+        // Another change may have won while the hash was computed.
         if (!(await repo.findActiveSession(tx, userId, sessionId, now))) {
           throw new UnauthorizedError();
         }
         if (user.passwordHash !== found.passwordHash) throw wrongPassword();
         await repo.updateUser(tx, userId, { passwordHash, passwordChangedAt: now });
-        await repo.invalidateResetTokens(tx, userId, now);
         await repo.revokeOtherSessions(tx, userId, sessionId, 'PASSWORD_CHANGE', now);
         await repo.audit(tx, { userId, action: 'auth.password_changed', meta });
-        email = user.email;
       });
-      if (email) await notify(email, 'passwordChanged');
     },
 
     async listSessions({ userId, sessionId }, query) {

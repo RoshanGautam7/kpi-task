@@ -13,12 +13,8 @@ const activeSessions = (userId, now) => ({
 });
 
 export const authRepository = {
-  countUsers: (tx) => tx.user.count(),
-  // Serialises account creation so two concurrent bootstraps cannot both win.
-  // $executeRaw avoids deserialising the function's void return column.
-  lockRegistration: (tx) => tx.$executeRaw`SELECT pg_advisory_xact_lock(727)`,
-
   findUserByEmail: (tx, email) => tx.user.findUnique({ where: { email } }),
+  findUserByUsername: (tx, username) => tx.user.findUnique({ where: { username } }),
   findUserById: (tx, id) => tx.user.findUnique({ where: { id } }),
   countActiveMembers: (tx) => tx.user.count({ where: { status: 'ACTIVE' } }),
   // Serialises membership changes so concurrent removals cannot empty the team.
@@ -94,79 +90,6 @@ export const authRepository = {
   },
   markRefreshUsed: (tx, id, replacedById, usedAt) =>
     tx.refreshToken.update({ where: { id }, data: { usedAt, replacedById } }),
-
-  createResetToken: (tx, data) => tx.passwordResetToken.create({ data }),
-  findResetToken: (tx, tokenHash, now) =>
-    tx.passwordResetToken.findFirst({ where: { tokenHash, ...unusedAndLive(now) } }),
-  /** Single use: only the caller that changes the row may act on the token. */
-  async claimResetToken(tx, id, now) {
-    const result = await tx.passwordResetToken.updateMany({
-      where: { id, ...unusedAndLive(now) },
-      data: { usedAt: now },
-    });
-    return result.count === 1;
-  },
-  invalidateResetTokens: (tx, userId, usedAt) =>
-    tx.passwordResetToken.updateMany({ where: { userId, usedAt: null }, data: { usedAt } }),
-
-  createVerificationToken: (tx, data) => tx.emailVerificationToken.create({ data }),
-  findVerificationToken: (tx, tokenHash, now) =>
-    tx.emailVerificationToken.findFirst({ where: { tokenHash, ...unusedAndLive(now) } }),
-  async claimVerificationToken(tx, id, now) {
-    const result = await tx.emailVerificationToken.updateMany({
-      where: { id, ...unusedAndLive(now) },
-      data: { usedAt: now },
-    });
-    return result.count === 1;
-  },
-  invalidateVerificationTokens: (tx, userId, usedAt) =>
-    tx.emailVerificationToken.updateMany({ where: { userId, usedAt: null }, data: { usedAt } }),
-
-  createInvitation: (tx, data) => tx.invitation.create({ data }),
-  findLiveInvitation: (tx, tokenHash, now) =>
-    tx.invitation.findFirst({
-      where: { tokenHash, acceptedAt: null, revokedAt: null, expiresAt: { gt: now } },
-    }),
-  findPendingInvitation: (tx, id, now) =>
-    tx.invitation.findFirst({
-      where: { id, acceptedAt: null, revokedAt: null, expiresAt: { gt: now } },
-    }),
-  async listInvitations(tx, now, page) {
-    const where = { acceptedAt: null, revokedAt: null, expiresAt: { gt: now } };
-    const items = await tx.invitation.findMany({
-      where,
-      orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
-      include: { invitedBy: { select: { fullName: true } } },
-      ...page,
-    });
-    return { items, total: await tx.invitation.count({ where }) };
-  },
-  /** Single use: only the caller that marks it accepted may continue. */
-  async claimInvitation(tx, id, now) {
-    const result = await tx.invitation.updateMany({
-      where: { id, acceptedAt: null, revokedAt: null, expiresAt: { gt: now } },
-      data: { acceptedAt: now },
-    });
-    return result.count === 1;
-  },
-  setInvitationAccepter: (tx, id, acceptedUserId) =>
-    tx.invitation.update({ where: { id }, data: { acceptedUserId } }),
-  revokeInvitation: (tx, id, now) =>
-    tx.invitation.updateMany({
-      where: { id, acceptedAt: null, revokedAt: null },
-      data: { revokedAt: now },
-    }),
-  invalidatePendingInvitations: (tx, email, now) =>
-    tx.invitation.updateMany({
-      where: { email, acceptedAt: null, revokedAt: null },
-      data: { revokedAt: now },
-    }),
-
-  revokeInvitationsSentBy: (tx, invitedByUserId, now) =>
-    tx.invitation.updateMany({
-      where: { invitedByUserId, acceptedAt: null, revokedAt: null },
-      data: { revokedAt: now },
-    }),
 
   recordLogin: (tx, data) => tx.loginEvent.create({ data }),
   /** Append-only: the application role may insert here but never update or delete. */

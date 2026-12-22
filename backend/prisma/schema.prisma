@@ -17,51 +17,29 @@ enum UserStatus {
   @@map("user_status")
 }
 
-/// A team member's account. Accounts are created by bootstrap (first user) or,
-/// from Phase 2B, by accepting an invitation.
+/// A team member's account. The first one is created with `npm run user`; after
+/// that, members add each other. Too many wrong passwords sets lockedAt.
 model User {
   id                String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   email             String    @unique @db.VarChar(254)
+  username          String    @unique @db.VarChar(30)
   passwordHash      String    @map("password_hash")
+  failedLoginCount  Int       @default(0) @map("failed_login_count")
+  lockedAt          DateTime? @map("locked_at") @db.Timestamptz(3)
   fullName          String    @map("full_name") @db.VarChar(200)
   avatarUrl         String?   @map("avatar_url")
   status            UserStatus @default(ACTIVE)
-  emailVerifiedAt   DateTime? @map("email_verified_at") @db.Timestamptz(3)
   lastLoginAt       DateTime? @map("last_login_at") @db.Timestamptz(3)
   passwordChangedAt DateTime? @map("password_changed_at") @db.Timestamptz(3)
   deactivatedAt     DateTime? @map("deactivated_at") @db.Timestamptz(3)
   createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  sessions            UserSession[]
-  verificationTokens  EmailVerificationToken[]
-  resetTokens         PasswordResetToken[]
-  loginEvents         LoginEvent[]
-  auditLogs           AuditLog[]               @relation("AuditActor")
-  invitationsSent     Invitation[]             @relation("InvitationsSent")
-  invitationsAccepted Invitation[]             @relation("InvitationAccepted")
+  sessions    UserSession[]
+  loginEvents LoginEvent[]
+  auditLogs   AuditLog[]    @relation("AuditActor")
 
   @@map("users")
-}
-
-/// An invitation to join the team. Any active member may create one; the invitee
-/// sets up their account by accepting it. Hashed, expiring, single-use token.
-model Invitation {
-  id              String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  email           String    @db.VarChar(254)
-  tokenHash       String    @map("token_hash")
-  invitedByUserId String?   @map("invited_by_user_id") @db.Uuid
-  invitedBy       User?     @relation("InvitationsSent", fields: [invitedByUserId], references: [id], onDelete: SetNull)
-  acceptedUserId  String?   @map("accepted_user_id") @db.Uuid
-  acceptedUser    User?     @relation("InvitationAccepted", fields: [acceptedUserId], references: [id], onDelete: SetNull)
-  expiresAt       DateTime  @map("expires_at") @db.Timestamptz(3)
-  acceptedAt      DateTime? @map("accepted_at") @db.Timestamptz(3)
-  revokedAt       DateTime? @map("revoked_at") @db.Timestamptz(3)
-  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
-
-  @@index([tokenHash])
-  @@index([email])
-  @@map("invitations")
 }
 
 /// A sign-in session. Absolute expiry; revoked on logout, reuse or password change.
@@ -102,40 +80,9 @@ model RefreshToken {
   @@map("refresh_tokens")
 }
 
-/// Hashed, expiring, single-use email-verification token.
-model EmailVerificationToken {
-  id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  userId    String    @map("user_id") @db.Uuid
-  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  email     String    @db.VarChar(254)
-  tokenHash String    @map("token_hash")
-  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
-  expiresAt DateTime  @map("expires_at") @db.Timestamptz(3)
-  usedAt    DateTime? @map("used_at") @db.Timestamptz(3)
-
-  @@index([userId])
-  @@index([tokenHash])
-  @@map("email_verification_tokens")
-}
-
-/// Hashed, expiring, single-use password-reset token.
-model PasswordResetToken {
-  id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  userId    String    @map("user_id") @db.Uuid
-  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  tokenHash String    @map("token_hash")
-  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
-  expiresAt DateTime  @map("expires_at") @db.Timestamptz(3)
-  usedAt    DateTime? @map("used_at") @db.Timestamptz(3)
-
-  @@index([userId])
-  @@index([tokenHash])
-  @@map("password_reset_tokens")
-}
-
 /// Security event log for sign-in attempts, kept separate from application logs.
-/// The email is stored only as a keyed hash so the log never holds addresses of
-/// accounts that may not exist.
+/// What was typed (email or username) is stored only as a keyed hash, so the log
+/// never holds identifiers of accounts that may not exist.
 model LoginEvent {
   id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   userId    String?  @map("user_id") @db.Uuid

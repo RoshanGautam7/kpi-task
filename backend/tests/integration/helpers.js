@@ -16,29 +16,31 @@ export const RUN_DB = process.env.INTEGRATION_DB === '1';
 // Real database URLs come from the environment; secrets fall back to test values.
 const env = RUN_DB ? parseEnv({ ...testSettings, ...process.env }) : null;
 
-const TABLES = [
-  'users',
-  'user_sessions',
-  'refresh_tokens',
-  'email_verification_tokens',
-  'password_reset_tokens',
-  'invitations',
-  'login_events',
-  'audit_logs',
-].join(', ');
+const TABLES = ['users', 'user_sessions', 'refresh_tokens', 'login_events', 'audit_logs'].join(
+  ', ',
+);
 
 export const meta = { requestId: 'test-request', ipAddress: '127.0.0.1', userAgent: 'vitest' };
 
-export const tokenFromMail = (mail) => /#token=([A-Za-z0-9_-]+)/.exec(mail?.text ?? '')?.[1];
+export const founder = {
+  email: 'founder@team.test',
+  username: 'founder',
+  password: 'bootstrap-pass-9',
+  fullName: 'Founder',
+};
+export const mate = {
+  email: 'mate@team.test',
+  username: 'mate',
+  password: 'teammate-pass-1',
+  fullName: 'Team Mate',
+};
 
-/** Builds the real app and services against the test database, with a fake mailer. */
+/** Builds the real app and services against the test database. */
 export function buildIntegration() {
   const db = createDb(env.DATABASE_URL);
   const tokens = createTokenService(env);
-  const mails = [];
-  const mailer = { send: async (message) => void mails.push(message) };
-  const service = createAuthService({ db, tokens, mailer, env });
-  const account = createAccountService({ db, mailer, env });
+  const service = createAuthService({ db, tokens });
+  const account = createAccountService({ db });
   const team = createTeamService({ db });
   const app = createApp({
     env,
@@ -48,7 +50,9 @@ export function buildIntegration() {
     team,
     tokens,
   });
-  return { app, db, service, account, team, tokens, mails, env };
+  const signIn = ({ username, password }) =>
+    service.login({ identifier: username, password }, meta);
+  return { app, db, service, account, team, tokens, env, signIn };
 }
 
 /**

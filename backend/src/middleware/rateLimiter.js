@@ -6,15 +6,10 @@ const MINUTE = 60_000;
 
 /** Each rule: [maximum requests, window]. Successful logins do not count per account. */
 export const DEFAULT_LIMITS = {
-  register: { ip: [10, 60 * MINUTE] },
   login: { ip: [30, 15 * MINUTE], account: [10, 15 * MINUTE] },
-  forgotPassword: { ip: [10, 60 * MINUTE], account: [3, 60 * MINUTE] },
-  resendVerification: { ip: [10, 60 * MINUTE], account: [3, 60 * MINUTE] },
-  token: { ip: [20, 15 * MINUTE] },
   refresh: { ip: [120, 15 * MINUTE] },
   changePassword: { ip: [30, 15 * MINUTE], user: [5, 15 * MINUTE] },
-  invite: { ip: [60, 60 * MINUTE], user: [20, 60 * MINUTE] },
-  acceptInvite: { ip: [20, 60 * MINUTE] },
+  members: { ip: [60, 60 * MINUTE], user: [30, 60 * MINUTE] },
 };
 
 function limiter([limit, windowMs], options = {}) {
@@ -29,8 +24,8 @@ function limiter([limit, windowMs], options = {}) {
   });
 }
 
-/** Returns limiters by IP, by the validated email and by the signed-in user. */
-export function createRateLimits({ limits, hashEmail }) {
+/** Returns limiters by IP, by the typed email or username and by the signed-in user. */
+export function createRateLimits({ limits, hashIdentifier }) {
   const byIp = new Map();
   const byAccount = new Map();
   const byUser = new Map();
@@ -41,7 +36,7 @@ export function createRateLimits({ limits, hashEmail }) {
       byAccount.set(
         name,
         limiter(rule.account, {
-          keyGenerator: (req) => hashEmail(req.validated.body.email),
+          keyGenerator: (req) => hashIdentifier(req.validated.body.identifier),
           skipSuccessfulRequests: name === 'login',
         }),
       );

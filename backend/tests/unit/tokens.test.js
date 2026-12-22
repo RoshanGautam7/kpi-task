@@ -30,7 +30,7 @@ describe('CSRF tokens', () => {
   });
 });
 
-describe('hashing and sealing', () => {
+describe('hashing', () => {
   it('hashes tokens deterministically and keeps the raw value out', () => {
     const hash = tokens.hash('secret-token');
     expect(hash).toBe(tokens.hash('secret-token'));
@@ -41,12 +41,6 @@ describe('hashing and sealing', () => {
   it('hashes emails stably', () => {
     expect(tokens.hashEmail('a@b.test')).toBe(tokens.hashEmail('a@b.test'));
     expect(tokens.hashEmail('a@b.test')).not.toBe(tokens.hashEmail('c@d.test'));
-  });
-
-  it('seals and reopens a value, and refuses a tampered envelope', () => {
-    const sealed = tokens.seal({ to: 'a@b.test', token: 'x' });
-    expect(tokens.open(sealed)).toEqual({ to: 'a@b.test', token: 'x' });
-    expect(() => tokens.open(`${sealed}AA`)).toThrow();
   });
 
   it('produces unique random tokens', () => {

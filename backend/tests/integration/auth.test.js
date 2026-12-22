@@ -3,14 +3,13 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   buildIntegration,
   createAdmin,
+  founder as creds,
   meta,
   RUN_DB,
-  tokenFromMail,
   truncateAll,
 } from './helpers.js';
 
 const ORIGIN = 'http://localhost:5173';
-const creds = { email: 'founder@team.test', password: 'bootstrap-pass-9', fullName: 'Founder' };
 
 describe.skipIf(!RUN_DB)('authentication (integration)', () => {
   let h;
@@ -25,82 +24,27 @@ describe.skipIf(!RUN_DB)('authentication (integration)', () => {
     await admin?.end();
   });
   beforeEach(async () => {
-    h.mails.length = 0;
     await truncateAll(admin);
   });
 
+  const addFounder = () => h.team.addMember(null, creds, meta);
   const bootstrap = async () => {
-    await h.service.register(creds, meta);
-    return h.service.login({ email: creds.email, password: creds.password }, meta);
+    await addFounder();
+    return h.signIn(creds);
   };
-
-  describe('registration (HTTP)', () => {
-    it('creates the first account and emails a verification link', async () => {
-      const res = await request(h.app)
-        .post('/api/v1/auth/register')
-        .set('Origin', ORIGIN)
-        .send(creds);
-
-      expect(res.status).toBe(202);
-      expect(h.mails).toHaveLength(1);
-      expect(h.mails[0].to).toBe(creds.email);
-      expect(tokenFromMail(h.mails[0])).toBeTruthy();
-    });
-
-    it('refuses registration once the team exists', async () => {
-      await request(h.app).post('/api/v1/auth/register').set('Origin', ORIGIN).send(creds);
-      const res = await request(h.app)
-        .post('/api/v1/auth/register')
-        .set('Origin', ORIGIN)
-        .send({ ...creds, email: 'second@team.test' });
-
-      expect(res.status).toBe(403);
-      expect(res.body.code).toBe('REGISTRATION_CLOSED');
-    });
-
-    it('requires the application origin', async () => {
-      const res = await request(h.app)
-        .post('/api/v1/auth/register')
-        .set('Origin', 'https://evil.test')
-        .send(creds);
-
-      expect(res.status).toBe(403);
-      expect(res.body.code).toBe('ORIGIN_NOT_ALLOWED');
-    });
-
-    it('reports setup state before and after the first account', async () => {
-      const before = await request(h.app).get('/api/v1/auth/status');
-      expect(before.body.data).toEqual({ setupRequired: true });
-
-      await h.service.register(creds, meta);
-      const after = await request(h.app).get('/api/v1/auth/status');
-      expect(after.body.data).toEqual({ setupRequired: false });
-    });
-  });
+  const post = (body) => request(h.app).post('/api/v1/auth/login').set('Origin', ORIGIN).send(body);
 
   describe('login and profile (HTTP)', () => {
-    beforeEach(async () => {
-      await h.service.register(creds, meta);
-    });
+    beforeEach(addFounder);
 
-    it('rejects the wrong password', async () => {
-      const res = await request(h.app)
-        .post('/api/v1/auth/login')
-        .set('Origin', ORIGIN)
-        .send({ email: creds.email, password: 'wrong-password-1' });
-
-      expect(res.status).toBe(401);
-      expect(res.body.code).toBe('INVALID_CREDENTIALS');
-    });
-
-    it('signs in and returns an access token the profile route accepts', async () => {
-      const login = await request(h.app)
-        .post('/api/v1/auth/login')
-        .set('Origin', ORIGIN)
-        .send({ email: creds.email, password: creds.password });
+    it.each([
+      ['email', creds.email],
+      ['username', creds.username],
+      ['username in any case', 'FOUNDER'],
+    ])('signs in by %s', async (_label, identifier) => {
+      const login = await post({ identifier, password: creds.password });
 
       expect(login.status).toBe(200);
-      expect(login.body.data.accessToken).toBeTruthy();
       expect(login.headers['set-cookie'].join()).toContain('wf_refresh');
 
       const me = await request(h.app)
@@ -108,12 +52,71 @@ describe.skipIf(!RUN_DB)('authentication (integration)', () => {
         .set('Authorization', `Bearer ${login.body.data.accessToken}`);
 
       expect(me.status).toBe(200);
-      expect(me.body.data.user.email).toBe(creds.email);
+      expect(me.body.data.user).toMatchObject({ email: creds.email, username: 'founder' });
+      expect(me.body.data.user).not.toHaveProperty('passwordHash');
+    });
+
+    it('requires the application origin', async () => {
+      const res = await request(h.app)
+        .post('/api/v1/auth/login')
+        .set('Origin', 'https://evil.test')
+        .send({ identifier: creds.username, password: creds.password });
+
+      expect(res.status).toBe(403);
+      expect(res.body.code).toBe('ORIGIN_NOT_ALLOWED');
     });
 
     it('refuses the profile route without a token', async () => {
       const res = await request(h.app).get('/api/v1/users/me');
       expect(res.status).toBe(401);
+    });
+
+    it('has no public way to create an account', async () => {
+      const res = await request(h.app)
+        .post('/api/v1/auth/register')
+        .set('Origin', ORIGIN)
+        .send(creds);
+      expect(res.status).toBe(404);
+    });
+  });
+
+  describe('lockout', () => {
+    const wrong = () => h.signIn({ username: creds.username, password: 'wrong-password-1' });
+    const failTimes = async (count) => {
+      for (let i = 0; i < count; i += 1) {
+        await expect(wrong()).rejects.toMatchObject({ code: 'INVALID_CREDENTIALS' });
+      }
+    };
+
+    beforeEach(addFounder);
+
+    it('locks on the fifth wrong password and then refuses the right one', async () => {
+      await failTimes(4);
+      await expect(wrong()).rejects.toMatchObject({ status: 423, code: 'ACCOUNT_LOCKED' });
+
+      const res = await post({ identifier: creds.email, password: creds.password });
+      expect(res.status).toBe(423);
+      expect(res.body.code).toBe('ACCOUNT_LOCKED');
+    });
+
+    it('starts counting again after a successful sign-in', async () => {
+      await failTimes(4);
+      await h.signIn(creds);
+      await failTimes(4);
+      await expect(h.signIn(creds)).resolves.toMatchObject({ user: { username: 'founder' } });
+    });
+
+    it('counts guesses made at the same moment', async () => {
+      await Promise.allSettled(Array.from({ length: 5 }, wrong));
+      await expect(h.signIn(creds)).rejects.toMatchObject({ code: 'ACCOUNT_LOCKED' });
+    });
+
+    it('never locks an unknown username', async () => {
+      for (let i = 0; i < 6; i += 1) {
+        await expect(
+          h.signIn({ username: 'nobody', password: 'wrong-password-1' }),
+        ).rejects.toMatchObject({ code: 'INVALID_CREDENTIALS' });
+      }
     });
   });
 
@@ -171,57 +174,11 @@ describe.skipIf(!RUN_DB)('authentication (integration)', () => {
     });
   });
 
-  describe('email verification (service)', () => {
-    it('marks the address verified from the emailed token', async () => {
-      await h.service.register(creds, meta);
-      const token = tokenFromMail(h.mails[0]);
-      const grant = await h.service.login({ email: creds.email, password: creds.password }, meta);
-      expect(grant.user.emailVerified).toBe(false);
-
-      await h.service.verifyEmail({ token }, meta);
-      const user = await h.service.currentUser(grant.user.id);
-      expect(user.emailVerified).toBe(true);
-    });
-
-    it('rejects an unknown token', async () => {
-      await expect(h.service.verifyEmail({ token: 'x'.repeat(30) }, meta)).rejects.toMatchObject({
-        code: 'INVALID_TOKEN',
-      });
-    });
-  });
-
-  describe('password reset (service)', () => {
-    it('resets the password, signs other sessions out and lets the new one in', async () => {
-      const grant = await bootstrap();
-      h.mails.length = 0;
-      await h.service.forgotPassword({ email: creds.email });
-      const token = tokenFromMail(h.mails.find((m) => tokenFromMail(m)));
-      const newPassword = 'brand-new-pass-2';
-
-      await h.service.resetPassword({ token, password: newPassword }, meta);
-
-      await expect(
-        h.service.refresh({ refreshToken: grant.refreshToken, csrfToken: grant.csrfToken }, meta),
-      ).rejects.toMatchObject({ code: 'SESSION_INVALID' });
-      await expect(
-        h.service.login({ email: creds.email, password: creds.password }, meta),
-      ).rejects.toMatchObject({ code: 'INVALID_CREDENTIALS' });
-
-      const relogin = await h.service.login({ email: creds.email, password: newPassword }, meta);
-      expect(relogin.user.email).toBe(creds.email);
-    });
-
-    it('stays silent for an unknown address', async () => {
-      await h.service.forgotPassword({ email: 'nobody@team.test' });
-      expect(h.mails).toHaveLength(0);
-    });
-  });
-
   describe('change password (service)', () => {
     it('keeps the current session and revokes the others', async () => {
       const grant = await bootstrap();
       const current = await h.service.identifyAccess(grant.accessToken);
-      const other = await h.service.login({ email: creds.email, password: creds.password }, meta);
+      const other = await h.signIn(creds);
 
       await h.account.changePassword(
         current,

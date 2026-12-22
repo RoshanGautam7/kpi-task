@@ -5,7 +5,6 @@ const secrets = {
   JWT_ACCESS_SECRET: 'a'.repeat(40),
   REFRESH_TOKEN_PEPPER: 'b'.repeat(40),
   CSRF_SECRET: 'c'.repeat(40),
-  MAIL_ENCRYPTION_KEY: 'd'.repeat(40),
 };
 const valid = {
   ...secrets,
@@ -20,8 +19,6 @@ const production = {
   DATABASE_URL: 'postgresql://workflow:Zk8vQ2mN7xLp4RtY@127.0.0.1:5432/workflow',
   WORKER_DATABASE_URL: 'postgresql://worker:Hs3dW9qB5nCv1JkM@127.0.0.1:5432/workflow',
   FRONTEND_URL: 'https://crm.test',
-  MAIL_TRANSPORT: 'smtp',
-  SMTP_URL: 'smtps://user:pass@mail.crm.test',
 };
 
 describe('parseEnv', () => {
@@ -92,11 +89,6 @@ describe('parseEnv', () => {
 
   it('requires the secrets to differ', () => {
     expect(() => parseEnv({ ...valid, CSRF_SECRET: valid.JWT_ACCESS_SECRET })).toThrow('different');
-  });
-
-  it('requires real mail delivery in production', () => {
-    expect(() => parseEnv({ ...production, MAIL_TRANSPORT: 'file' })).toThrow('MAIL_TRANSPORT');
-    expect(() => parseEnv({ ...production, SMTP_URL: undefined })).toThrow('SMTP_URL');
   });
 
   it('never repeats a value in the error message', () => {

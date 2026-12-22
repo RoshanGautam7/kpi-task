@@ -17,6 +17,7 @@ See [DEVELOPMENT](docs/DEVELOPMENT.md) for the first-time setup of the two `.env
 npm run setup          # install backend and frontend dependencies
 npm run db:up          # start PostgreSQL on 127.0.0.1:5433
 npm run db:setup       # database roles and migrations
+npm run user -- create # the first account; members add the rest in the app
 npm run dev:backend    # API on http://127.0.0.1:4000
 npm run dev:frontend   # app on http://localhost:5173 (second terminal)
 ```

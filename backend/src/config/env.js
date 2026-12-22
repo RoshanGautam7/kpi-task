@@ -2,12 +2,7 @@ import { z } from 'zod';
 
 const PLACEHOLDER = /change-?me|password|example|secret|^postgres$/i;
 const MIN_PRODUCTION_PASSWORD = 16;
-export const SECRET_NAMES = [
-  'JWT_ACCESS_SECRET',
-  'REFRESH_TOKEN_PEPPER',
-  'CSRF_SECRET',
-  'MAIL_ENCRYPTION_KEY',
-];
+export const SECRET_NAMES = ['JWT_ACCESS_SECRET', 'REFRESH_TOKEN_PEPPER', 'CSRF_SECRET'];
 
 const databaseUrl = z.url({ protocol: /^postgres(ql)?$/ });
 const secret = z.string().min(32, 'must be at least 32 characters');
@@ -26,9 +21,6 @@ const schema = z
       .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
       .default('info'),
     ...Object.fromEntries(SECRET_NAMES.map((name) => [name, secret])),
-    MAIL_TRANSPORT: z.enum(['smtp', 'file']).default('file'),
-    MAIL_FROM: z.string().trim().min(3).max(200).default('no-reply@localhost'),
-    SMTP_URL: z.url({ protocol: /^smtps?$/ }).optional(),
   })
   .superRefine((env, ctx) => {
     const fail = (name, message) => ctx.addIssue({ code: 'custom', path: [name], message });
@@ -38,7 +30,6 @@ const schema = z
     if (new Set(values).size !== values.length) {
       fail('JWT_ACCESS_SECRET', 'each secret must be different');
     }
-    if (env.MAIL_TRANSPORT === 'smtp' && !env.SMTP_URL) fail('SMTP_URL', 'is required for smtp');
     if (env.NODE_ENV !== 'production') return;
 
     for (const name of ['DATABASE_URL', 'WORKER_DATABASE_URL']) {
@@ -53,7 +44,6 @@ const schema = z
     for (const name of SECRET_NAMES) {
       if (PLACEHOLDER.test(env[name] ?? '')) fail(name, 'must not be an example value');
     }
-    if (env.MAIL_TRANSPORT !== 'smtp') fail('MAIL_TRANSPORT', 'must be smtp');
     if (!env.FRONTEND_URL?.startsWith('https://')) fail('FRONTEND_URL', 'must use https');
   });
 

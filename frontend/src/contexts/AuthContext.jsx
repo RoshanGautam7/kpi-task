@@ -33,14 +33,8 @@ export function AuthProvider({ children }) {
       user,
       status,
       isAuthenticated: status === 'authenticated',
-      async login(email, password) {
-        const grant = await api.login({ email, password });
-        setUser(grant.user);
-        setStatus('authenticated');
-        return grant;
-      },
-      async acceptInvitation(body) {
-        const grant = await api.acceptInvitation(body);
+      async login(identifier, password) {
+        const grant = await api.login({ identifier, password });
         setUser(grant.user);
         setStatus('authenticated');
         return grant;

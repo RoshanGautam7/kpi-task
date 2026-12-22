@@ -2,7 +2,7 @@ import { Outlet } from 'react-router';
 import { Brand } from '@/components/layout/Brand';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
 
-/** Centred, chrome-free layout for the sign-in, invitation and recovery screens. */
+/** Centred, chrome-free layout for the sign-in screen. */
 export function AuthLayout() {
   return (
     <div className="bg-canvas text-ink flex min-h-dvh flex-col">
