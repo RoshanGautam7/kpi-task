@@ -31,9 +31,9 @@ export function captureLogger() {
   };
 }
 
-export function buildApp({ service = {}, account = {} } = {}) {
+export function buildApp({ service = {}, account = {}, team = {} } = {}) {
   const capture = captureLogger();
   const tokens = createTokenService(testEnv);
-  const app = createApp({ env: testEnv, logger: capture.logger, service, account, tokens });
+  const app = createApp({ env: testEnv, logger: capture.logger, service, account, team, tokens });
   return { app, ...capture };
 }

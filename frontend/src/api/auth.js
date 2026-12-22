@@ -84,3 +84,9 @@ export const revokeInvitation = (id) =>
   authFetch(`/auth/invitations/${id}`, { method: 'DELETE', auth: true });
 export const lookupInvitation = (body) =>
   authFetch('/auth/invitations/lookup', { method: 'POST', body, auth: false });
+
+// --- Team members -----------------------------------------------------------
+
+export const listMembers = () => authFetch('/team/members', { auth: true });
+export const removeMember = (id) =>
+  authFetch(`/team/members/${id}`, { method: 'DELETE', auth: true });

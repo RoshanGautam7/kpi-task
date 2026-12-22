@@ -2,7 +2,7 @@ import { useForm } from 'react-hook-form';
 import { changePassword } from '@/api/auth';
 import { Alert } from '@/components/ui/Alert';
 import { Button } from '@/components/ui/Button';
-import { Input } from '@/components/ui/Input';
+import { PasswordInput } from '@/components/ui/PasswordInput';
 import { useToast } from '@/components/ui/Toast';
 import { toFormMessage } from '@/lib/formErrors';
 import { SettingsCard } from './SettingsCard';
@@ -38,16 +38,14 @@ export function ChangePasswordCard() {
     >
       <form onSubmit={handleSubmit(onSubmit)} className="grid max-w-sm gap-4" noValidate>
         <Alert>{errors.root?.message}</Alert>
-        <Input
+        <PasswordInput
           label="Current password"
-          type="password"
           autoComplete="current-password"
           error={errors.currentPassword?.message}
           {...register('currentPassword', { required: 'Enter your current password' })}
         />
-        <Input
+        <PasswordInput
           label="New password"
-          type="password"
           autoComplete="new-password"
           hint="At least 10 characters."
           error={errors.newPassword?.message}

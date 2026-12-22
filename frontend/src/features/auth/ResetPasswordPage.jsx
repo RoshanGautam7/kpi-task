@@ -7,7 +7,7 @@ import { AuthCard } from '@/components/auth/AuthCard';
 import { Alert } from '@/components/ui/Alert';
 import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
-import { Input } from '@/components/ui/Input';
+import { PasswordInput } from '@/components/ui/PasswordInput';
 import { toFormMessage } from '@/lib/formErrors';
 import { tokenFromHash } from '@/lib/urlToken';
 
@@ -70,9 +70,8 @@ export function ResetPasswordPage() {
     <AuthCard title="Choose a new password" description="Set a new password for your account.">
       <form onSubmit={handleSubmit(onSubmit)} className="grid gap-4" noValidate>
         <Alert>{errors.root?.message}</Alert>
-        <Input
+        <PasswordInput
           label="New password"
-          type="password"
           autoComplete="new-password"
           hint="At least 10 characters."
           error={errors.password?.message}

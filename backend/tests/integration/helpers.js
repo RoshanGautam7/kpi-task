@@ -8,6 +8,7 @@ import { createDb } from '../../src/lib/db.js';
 import { createTokenService } from '../../src/lib/tokens.js';
 import { createAccountService } from '../../src/modules/auth/account.service.js';
 import { createAuthService } from '../../src/modules/auth/auth.service.js';
+import { createTeamService } from '../../src/modules/auth/team.service.js';
 import { testSettings } from '../helpers/testApp.js';
 
 export const RUN_DB = process.env.INTEGRATION_DB === '1';
@@ -38,14 +39,16 @@ export function buildIntegration() {
   const mailer = { send: async (message) => void mails.push(message) };
   const service = createAuthService({ db, tokens, mailer, env });
   const account = createAccountService({ db, mailer, env });
+  const team = createTeamService({ db });
   const app = createApp({
     env,
     logger: createLogger({ level: 'silent' }),
     service,
     account,
+    team,
     tokens,
   });
-  return { app, db, service, account, tokens, mails, env };
+  return { app, db, service, account, team, tokens, mails, env };
 }
 
 /**

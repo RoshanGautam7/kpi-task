@@ -24,7 +24,7 @@ function sendSession(res, { refreshToken, expiresAt, ...body }, message) {
   sendSuccess(res, body, message);
 }
 
-export function createAuthController(service, account) {
+export function createAuthController(service, account, team) {
   const accepted = (res, message) => sendSuccess(res, {}, message, 202);
 
   return {
@@ -115,6 +115,13 @@ export function createAuthController(service, account) {
     },
     async lookupInvitation(req, res) {
       sendSuccess(res, await service.lookupInvitation(req.validated.body));
+    },
+    async listMembers(req, res) {
+      sendSuccess(res, await team.listMembers());
+    },
+    async removeMember(req, res) {
+      await team.removeMember(req.auth.userId, req.validated.params.id, requestMeta(req));
+      sendSuccess(res, {}, 'Member removed');
     },
     async acceptInvitation(req, res) {
       sendSession(

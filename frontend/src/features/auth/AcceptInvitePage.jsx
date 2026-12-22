@@ -8,6 +8,7 @@ import { Alert } from '@/components/ui/Alert';
 import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Input } from '@/components/ui/Input';
+import { PasswordInput } from '@/components/ui/PasswordInput';
 import { useAuth } from '@/contexts/AuthContext';
 import { toFormMessage } from '@/lib/formErrors';
 import { tokenFromHash } from '@/lib/urlToken';
@@ -87,9 +88,8 @@ export function AcceptInvitePage() {
           error={errors.fullName?.message}
           {...register('fullName', { required: 'Enter your name' })}
         />
-        <Input
+        <PasswordInput
           label="Password"
-          type="password"
           autoComplete="new-password"
           hint="At least 10 characters."
           error={errors.password?.message}

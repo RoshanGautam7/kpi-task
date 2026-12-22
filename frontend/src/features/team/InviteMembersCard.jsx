@@ -9,11 +9,11 @@ import { ErrorState } from '@/components/ui/ErrorState';
 import { Input } from '@/components/ui/Input';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { useToast } from '@/components/ui/Toast';
+import { SettingsCard } from '@/features/account/SettingsCard';
+import { formatDateTime } from '@/features/account/format';
 import { toFormMessage } from '@/lib/formErrors';
-import { SettingsCard } from './SettingsCard';
-import { formatDateTime } from './format';
 
-const KEY = ['account', 'invitations'];
+const KEY = ['team', 'invitations'];
 
 export function InviteMembersCard() {
   const toast = useToast();
@@ -53,8 +53,8 @@ export function InviteMembersCard() {
 
   return (
     <SettingsCard
-      title="Team members"
-      description="Invite teammates by email. Everyone on the team has the same access."
+      title="Invite a teammate"
+      description="Send an invitation by email. Everyone on the team has the same access."
     >
       <form
         onSubmit={handleSubmit(onSubmit)}

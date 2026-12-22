@@ -45,3 +45,16 @@ for (const theme of THEMES) {
     expect(errors).toEqual([]);
   });
 }
+
+test('the password can be revealed and hidden again', async ({ page }) => {
+  await stubAuth(page);
+  await page.goto('/login');
+
+  const password = page.getByLabel('Password', { exact: true });
+  await password.fill('typed-secret');
+  await expect(password).toHaveAttribute('type', 'password');
+  await page.getByRole('button', { name: 'Show password' }).click();
+  await expect(password).toHaveAttribute('type', 'text');
+  await page.getByRole('button', { name: 'Hide password' }).click();
+  await expect(password).toHaveAttribute('type', 'password');
+});

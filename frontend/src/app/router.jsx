@@ -6,6 +6,7 @@ import { ForgotPasswordPage } from '@/features/auth/ForgotPasswordPage';
 import { LoginPage } from '@/features/auth/LoginPage';
 import { ResetPasswordPage } from '@/features/auth/ResetPasswordPage';
 import { VerifyEmailPage } from '@/features/auth/VerifyEmailPage';
+import { TeamPage } from '@/features/team/TeamPage';
 import { ComingSoonPage } from '@/features/system/ComingSoonPage';
 import { DashboardPage } from '@/features/dashboard/DashboardPage';
 import { AppLayout } from '@/layouts/AppLayout';
@@ -21,10 +22,7 @@ const appChildren = [
     path: 'tasks',
     element: <ComingSoonPage title="My Tasks" description="Everything assigned to you." />,
   },
-  {
-    path: 'team',
-    element: <ComingSoonPage title="Team" description="Members, workload and performance." />,
-  },
+  { path: 'team', element: <TeamPage /> },
   { path: 'account', element: <AccountPage /> },
 ];
 

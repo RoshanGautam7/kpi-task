@@ -8,6 +8,7 @@ import { createMailer } from './lib/mailer.js';
 import { createTokenService } from './lib/tokens.js';
 import { createAccountService } from './modules/auth/account.service.js';
 import { createAuthService } from './modules/auth/auth.service.js';
+import { createTeamService } from './modules/auth/team.service.js';
 
 const HOST = '127.0.0.1';
 const SHUTDOWN_TIMEOUT_MS = 10_000;
@@ -29,8 +30,9 @@ const tokens = createTokenService(env);
 const mailer = createMailer(env);
 const service = createAuthService({ db, tokens, mailer, env });
 const account = createAccountService({ db, mailer, env });
+const team = createTeamService({ db });
 
-const server = createApp({ env, logger, service, account, tokens }).listen(
+const server = createApp({ env, logger, service, account, team, tokens }).listen(
   env.PORT,
   HOST,
   (error) => {

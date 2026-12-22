@@ -7,8 +7,8 @@ import { createAuthController } from './auth.controller.js';
 import { schemas } from './auth.validator.js';
 
 /** `logout-all` and everything under `/users/me` require an access token. */
-export function authRoutes({ env, service, account, tokens, limits }) {
-  const controller = createAuthController(service, account);
+export function authRoutes({ env, service, account, team, tokens, limits }) {
+  const controller = createAuthController(service, account, team);
   const { limit, limitAccount, limitUser } = createRateLimits({
     limits,
     hashEmail: tokens.hashEmail,
@@ -17,7 +17,7 @@ export function authRoutes({ env, service, account, tokens, limits }) {
   const signedIn = authenticate(service);
 
   const router = Router();
-  router.use(['/auth', '/users/me'], (req, res, next) => {
+  router.use(['/auth', '/users/me', '/team'], (req, res, next) => {
     res.setHeader('Cache-Control', 'no-store');
     next();
   });
@@ -86,6 +86,16 @@ export function authRoutes({ env, service, account, tokens, limits }) {
     signedIn,
     validate(schemas.invitationId),
     controller.revokeInvitation,
+  );
+
+  // Team roster: any member may view the team and remove another member.
+  router.get('/team/members', signedIn, controller.listMembers);
+  router.delete(
+    '/team/members/:id',
+    origin,
+    signedIn,
+    validate(schemas.memberId),
+    controller.removeMember,
   );
   return router;
 }

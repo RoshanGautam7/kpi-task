@@ -59,5 +59,6 @@ export const schemas = {
   resetPassword: { body: z.strictObject({ token, password: newPassword }) },
   acceptInvite: { body: z.strictObject({ token, password: newPassword, fullName }) },
   invitationId: { params: z.strictObject({ id: z.guid() }), body: z.strictObject({}) },
+  memberId: { params: z.strictObject({ id: z.guid() }), body: z.strictObject({}) },
   empty: { body: z.strictObject({}) },
 };

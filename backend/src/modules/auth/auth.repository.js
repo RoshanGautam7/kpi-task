@@ -20,6 +20,14 @@ export const authRepository = {
 
   findUserByEmail: (tx, email) => tx.user.findUnique({ where: { email } }),
   findUserById: (tx, id) => tx.user.findUnique({ where: { id } }),
+  countActiveMembers: (tx) => tx.user.count({ where: { status: 'ACTIVE' } }),
+  // Serialises membership changes so concurrent removals cannot empty the team.
+  lockMembership: (tx) => tx.$executeRaw`SELECT pg_advisory_xact_lock(728)`,
+  /** The whole team roster: active members first, then by longevity. */
+  listMembers: (tx) =>
+    tx.user.findMany({
+      orderBy: [{ status: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
+    }),
   createUser: (tx, data) => tx.user.create({ data }),
   updateUser: (tx, id, data) => tx.user.update({ where: { id }, data }),
   /** Serialises sign-in against password reset and change. */
@@ -151,6 +159,12 @@ export const authRepository = {
   invalidatePendingInvitations: (tx, email, now) =>
     tx.invitation.updateMany({
       where: { email, acceptedAt: null, revokedAt: null },
+      data: { revokedAt: now },
+    }),
+
+  revokeInvitationsSentBy: (tx, invitedByUserId, now) =>
+    tx.invitation.updateMany({
+      where: { invitedByUserId, acceptedAt: null, revokedAt: null },
       data: { revokedAt: now },
     }),
 

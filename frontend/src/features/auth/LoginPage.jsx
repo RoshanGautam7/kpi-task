@@ -4,6 +4,7 @@ import { AuthCard } from '@/components/auth/AuthCard';
 import { Alert } from '@/components/ui/Alert';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
+import { PasswordInput } from '@/components/ui/PasswordInput';
 import { useAuth } from '@/contexts/AuthContext';
 import { toFormMessage } from '@/lib/formErrors';
 
@@ -41,9 +42,8 @@ export function LoginPage() {
           {...register('email', { required: 'Enter your email address' })}
         />
         <div className="grid gap-1.5">
-          <Input
+          <PasswordInput
             label="Password"
-            type="password"
             autoComplete="current-password"
             error={errors.password?.message}
             {...register('password', { required: 'Enter your password' })}
