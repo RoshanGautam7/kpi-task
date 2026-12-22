@@ -5,7 +5,6 @@ import { AcceptInvitePage } from '@/features/auth/AcceptInvitePage';
 import { ForgotPasswordPage } from '@/features/auth/ForgotPasswordPage';
 import { LoginPage } from '@/features/auth/LoginPage';
 import { ResetPasswordPage } from '@/features/auth/ResetPasswordPage';
-import { SetupPage } from '@/features/auth/SetupPage';
 import { VerifyEmailPage } from '@/features/auth/VerifyEmailPage';
 import { ComingSoonPage } from '@/features/system/ComingSoonPage';
 import { DashboardPage } from '@/features/dashboard/DashboardPage';
@@ -48,7 +47,7 @@ export const router = createBrowserRouter([
   // Confirming an email works whether or not you are signed in.
   { element: <AuthLayout />, children: [{ path: 'verify-email', element: <VerifyEmailPage /> }] },
 
-  // Sign-in, setup and recovery: only for signed-out visitors.
+  // Sign-in, invitations and recovery: only for signed-out visitors.
   {
     element: <RequireAnonymous />,
     children: [
@@ -56,7 +55,6 @@ export const router = createBrowserRouter([
         element: <AuthLayout />,
         children: [
           { path: 'login', element: <LoginPage /> },
-          { path: 'setup', element: <SetupPage /> },
           { path: 'accept-invite', element: <AcceptInvitePage /> },
           { path: 'forgot-password', element: <ForgotPasswordPage /> },
           { path: 'reset-password', element: <ResetPasswordPage /> },

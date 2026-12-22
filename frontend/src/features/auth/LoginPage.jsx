@@ -8,7 +8,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { toFormMessage } from '@/lib/formErrors';
 
 export function LoginPage() {
-  const { login, setupRequired } = useAuth();
+  const { login } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const from = location.state?.from?.pathname ?? '/';
@@ -30,20 +30,7 @@ export function LoginPage() {
   };
 
   return (
-    <AuthCard
-      title="Welcome back"
-      description="Sign in to your team workspace."
-      footer={
-        setupRequired ? (
-          <>
-            Setting up your team?{' '}
-            <Link to="/setup" className="text-accent font-medium hover:underline">
-              Create the first account
-            </Link>
-          </>
-        ) : null
-      }
-    >
+    <AuthCard title="Welcome back" description="Sign in to your team workspace.">
       <form onSubmit={handleSubmit(onSubmit)} className="grid gap-4" noValidate>
         <Alert>{errors.root?.message}</Alert>
         <Input

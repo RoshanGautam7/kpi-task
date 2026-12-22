@@ -14,7 +14,6 @@ const query = (params) => {
 
 // --- Session lifecycle -----------------------------------------------------
 
-export const getSetupState = () => authFetch('/auth/status', { auth: false });
 export const getCsrf = () => authFetch('/auth/csrf', { auth: false });
 
 /** Resume a session on page load: mint a CSRF token, then rotate the refresh token. */
@@ -28,9 +27,6 @@ export async function login(body) {
   setAccessToken(grant.accessToken);
   return grant;
 }
-
-export const registerFirstMember = (body) =>
-  authFetch('/auth/register', { method: 'POST', body, auth: false });
 
 export async function acceptInvitation(body) {
   const grant = await authFetch('/auth/invitations/accept', { method: 'POST', body, auth: false });

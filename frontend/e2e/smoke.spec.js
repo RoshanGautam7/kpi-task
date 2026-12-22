@@ -22,7 +22,6 @@ const ok = (data) => ({
 // HTTP 200 (no failed-request console noise); a success:false refresh simply means
 // "no session", which lands an unauthenticated visitor on the sign-in screen.
 async function stubAuth(page) {
-  await page.route('**/api/v1/auth/status', (route) => route.fulfill(ok({ setupRequired: false })));
   await page.route('**/api/v1/auth/csrf', (route) => route.fulfill(ok({ csrfToken: 'test-csrf' })));
   await page.route('**/api/v1/auth/refresh', (route) =>
     route.fulfill({
