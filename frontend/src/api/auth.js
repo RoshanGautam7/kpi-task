@@ -1,16 +1,9 @@
 // Typed wrappers over the auth and account endpoints. Pages and the auth context
 // call these; none of them know about tokens or cookies — session.js owns that.
+import { query } from './query';
 import { authFetch, refreshSession, setAccessToken } from './session';
 
 export { refreshSession, setAccessToken };
-
-const query = (params) => {
-  if (!params) return '';
-  const search = new URLSearchParams(
-    Object.entries(params).filter(([, value]) => value !== undefined && value !== ''),
-  ).toString();
-  return search ? `?${search}` : '';
-};
 
 // --- Session lifecycle -----------------------------------------------------
 

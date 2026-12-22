@@ -1,0 +1,153 @@
+// Projects. Every team member has the same access to every project; membership
+// records who is working on it.
+import { toDate, toDay } from '../../lib/dates.js';
+import { AppError, NotFoundError, ValidationError } from '../../lib/errors.js';
+import { workRepository as repo } from './work.repository.js';
+import { activityViews, openTask, projectViews } from './work.views.js';
+
+const ORDER = {
+  updated: [{ updatedAt: 'desc' }],
+  due: [{ dueDate: { sort: 'asc', nulls: 'last' } }],
+  name: [{ name: 'asc' }],
+  priority: [{ priority: 'desc' }, { updatedAt: 'desc' }],
+};
+
+const badMembers = () =>
+  new ValidationError([{ field: 'body.memberIds', message: 'Choose active team members' }]);
+
+function checkDates(startDate, dueDate) {
+  if (startDate && dueDate && dueDate < startDate) {
+    throw new ValidationError([
+      { field: 'body.dueDate', message: 'The due date is before the start date' },
+    ]);
+  }
+}
+
+export function createProjectService({ db, clock = () => new Date() }) {
+  async function lockExisting(tx, id) {
+    const project = await repo.lockProject(tx, id);
+    if (!project) throw new NotFoundError('Project not found');
+    return project;
+  }
+
+  const view = async (tx, id) => (await projectViews(tx, [await repo.findProject(tx, id)]))[0];
+
+  async function setArchived(actorId, id, archived) {
+    return db.transaction(async (tx) => {
+      const project = await lockExisting(tx, id);
+      if (Boolean(project.archivedAt) !== archived) {
+        await repo.updateProject(tx, id, { archivedAt: archived ? clock() : null });
+        await repo.record(tx, {
+          actorId,
+          projectId: id,
+          action: archived ? 'project.archived' : 'project.restored',
+        });
+      }
+      return view(tx, id);
+    });
+  }
+
+  return {
+    list({ page, pageSize, search, status, archived, sort }) {
+      const where = {
+        archivedAt: archived === 'true' ? { not: null } : null,
+        ...(status && { status }),
+        ...(search && { name: { contains: search, mode: 'insensitive' } }),
+      };
+      return db.transaction(async (tx) => {
+        const projects = await repo.listProjects(tx, {
+          where,
+          orderBy: [...ORDER[sort], { id: 'asc' }],
+          skip: (page - 1) * pageSize,
+          take: pageSize,
+        });
+        const total = await repo.countProjects(tx, where);
+        return { items: await projectViews(tx, projects), page, pageSize, total };
+      });
+    },
+
+    get(id) {
+      return db.transaction(async (tx) => {
+        const project = await repo.findProject(tx, id);
+        if (!project) throw new NotFoundError('Project not found');
+        return (await projectViews(tx, [project]))[0];
+      });
+    },
+
+    create(actorId, { memberIds, startDate, dueDate, ...data }) {
+      checkDates(startDate, dueDate);
+      const members = [...new Set([actorId, ...memberIds])];
+      return db.transaction(async (tx) => {
+        if ((await repo.countActiveUsers(tx, members)) !== members.length) throw badMembers();
+        const project = await repo.createProject(tx, {
+          ...data,
+          startDate: toDate(startDate),
+          dueDate: toDate(dueDate),
+          createdById: actorId,
+        });
+        await repo.addProjectMembers(tx, project.id, members);
+        await repo.record(tx, { actorId, projectId: project.id, action: 'project.created' });
+        return view(tx, project.id);
+      });
+    },
+
+    update(actorId, id, { memberIds, startDate, dueDate, ...data }) {
+      return db.transaction(async (tx) => {
+        const project = await lockExisting(tx, id);
+        checkDates(
+          startDate === undefined ? toDay(project.startDate) : startDate,
+          dueDate === undefined ? toDay(project.dueDate) : dueDate,
+        );
+
+        if (memberIds) {
+          const current = project.members.map((member) => member.userId);
+          const added = memberIds.filter((userId) => !current.includes(userId));
+          const removed = current.filter((userId) => !memberIds.includes(userId));
+          if ((await repo.countActiveUsers(tx, added)) !== added.length) throw badMembers();
+          if (removed.length) {
+            const busy = await repo.countTasks(tx, {
+              ...openTask,
+              projectId: id,
+              assignees: { some: { userId: { in: removed } } },
+            });
+            if (busy) {
+              const message = 'Reassign their open tasks in this project before removing them';
+              throw new AppError(409, 'MEMBER_HAS_TASKS', message, [
+                { field: 'body.memberIds', message },
+              ]);
+            }
+            await repo.removeProjectMembers(tx, id, removed);
+          }
+          await repo.addProjectMembers(tx, id, added);
+        }
+
+        await repo.updateProject(tx, id, {
+          ...data,
+          ...(startDate !== undefined && { startDate: toDate(startDate) }),
+          ...(dueDate !== undefined && { dueDate: toDate(dueDate) }),
+          updatedAt: clock(),
+        });
+        await repo.record(tx, { actorId, projectId: id, action: 'project.updated' });
+        return view(tx, id);
+      });
+    },
+
+    archive: (actorId, id) => setArchived(actorId, id, true),
+    restore: (actorId, id) => setArchived(actorId, id, false),
+
+    activity(id, { page, pageSize }) {
+      return db.transaction(async (tx) => {
+        if (!(await repo.findProject(tx, id))) throw new NotFoundError('Project not found');
+        // A project's history only ever concerns project tasks, which everyone sees.
+        const where = { projectId: id };
+        const entries = await repo.listActivity(tx, {
+          where,
+          skip: (page - 1) * pageSize,
+          take: pageSize,
+        });
+        const total = await repo.countActivity(tx, where);
+        return { items: await activityViews(tx, entries), page, pageSize, total };
+      });
+    },
+  };
+}

@@ -1,0 +1,333 @@
+import request from 'supertest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  buildIntegration,
+  createAdmin,
+  founder,
+  mate,
+  meta,
+  RUN_DB,
+  truncateAll,
+} from './helpers.js';
+
+const ORIGIN = 'http://localhost:5173';
+const UNKNOWN = '00000000-0000-0000-0000-000000000000';
+const TODAY = '2030-06-15';
+const third = {
+  email: 'third@team.test',
+  username: 'third',
+  password: 'third-member-pass',
+  fullName: 'Third Person',
+};
+
+const projectInput = {
+  name: 'Website',
+  description: '',
+  status: 'ACTIVE',
+  priority: 'MEDIUM',
+  startDate: null,
+  dueDate: null,
+  memberIds: [],
+};
+const taskInput = {
+  title: 'Write copy',
+  description: '',
+  projectId: null,
+  status: 'PENDING',
+  priority: 'MEDIUM',
+  dueDate: null,
+  assigneeIds: [],
+};
+const listInput = {
+  page: 1,
+  pageSize: 100,
+  scope: 'all',
+  state: 'all',
+  sort: 'due',
+  today: TODAY,
+};
+
+describe.skipIf(!RUN_DB)('projects and tasks (integration)', () => {
+  let h;
+  let admin;
+  let me;
+  let other;
+  let outsider;
+
+  beforeAll(async () => {
+    h = buildIntegration();
+    admin = await createAdmin();
+  });
+  afterAll(async () => {
+    await h?.db.disconnect();
+    await admin?.end();
+  });
+  beforeEach(async () => {
+    await truncateAll(admin);
+    me = (await h.team.addMember(null, founder, meta)).id;
+    other = (await h.team.addMember(null, mate, meta)).id;
+    outsider = (await h.team.addMember(null, third, meta)).id;
+  });
+
+  const project = (data) => h.work.projects.create(me, { ...projectInput, ...data });
+  const task = (data, userId = me) => h.work.tasks.create(userId, { ...taskInput, ...data });
+  const list = async (query, userId = me) =>
+    (await h.work.tasks.list(userId, { ...listInput, ...query })).items.map((t) => t.title);
+
+  describe('projects', () => {
+    it('includes its creator as a member and records the creation', async () => {
+      const created = await project({ memberIds: [other] });
+
+      expect(created.members.map((m) => m.username).sort()).toEqual(['founder', 'mate']);
+      expect(created.progress).toEqual({ total: 0, completed: 0, percent: 0 });
+      const history = await h.work.projects.activity(created.id, { page: 1, pageSize: 10 });
+      expect(history.items.map((a) => a.action)).toEqual(['project.created']);
+    });
+
+    it('measures progress over tasks that were not cancelled', async () => {
+      const { id } = await project();
+      await task({ projectId: id, status: 'COMPLETED' });
+      await task({ projectId: id });
+      await task({ projectId: id, status: 'CANCELLED' });
+
+      const { progress } = await h.work.projects.get(id);
+      expect(progress).toEqual({ total: 2, completed: 1, percent: 50 });
+    });
+
+    it('keeps a member who still has open work on it', async () => {
+      const { id } = await project({ memberIds: [other] });
+      const open = await task({ projectId: id, assigneeIds: [other] });
+
+      await expect(h.work.projects.update(me, id, { memberIds: [me] })).rejects.toMatchObject({
+        code: 'MEMBER_HAS_TASKS',
+      });
+
+      await h.work.tasks.update(me, open.id, { assigneeIds: [] });
+      const updated = await h.work.projects.update(me, id, { memberIds: [me] });
+      expect(updated.members.map((m) => m.id)).toEqual([me]);
+    });
+
+    it('rejects a due date before the start date', async () => {
+      const { id } = await project({ startDate: '2030-05-01' });
+      await expect(h.work.projects.update(me, id, { dueDate: '2030-04-01' })).rejects.toMatchObject(
+        { code: 'VALIDATION_ERROR' },
+      );
+    });
+
+    it('freezes tasks while archived and hides them from the overview lists', async () => {
+      const { id } = await project();
+      const created = await task({ projectId: id, assigneeIds: [me] });
+      await h.work.projects.archive(me, id);
+
+      await expect(
+        h.work.tasks.update(me, created.id, { status: 'COMPLETED' }),
+      ).rejects.toMatchObject({ code: 'PROJECT_ARCHIVED' });
+      await expect(task({ projectId: id })).rejects.toMatchObject({ code: 'PROJECT_ARCHIVED' });
+      expect(await list({ scope: 'mine' })).toEqual([]);
+      expect(await list({ projectId: id })).toEqual(['Write copy']);
+
+      await h.work.projects.restore(me, id);
+      expect(await list({ scope: 'mine' })).toEqual(['Write copy']);
+    });
+  });
+
+  describe('task visibility', () => {
+    it('keeps a personal task to its creator and assignees', async () => {
+      const mine = await task({ title: 'Private' });
+      const shared = await task({ title: 'Pair', assigneeIds: [other] });
+
+      expect(await list({}, outsider)).toEqual([]);
+      expect(await list({}, other)).toEqual(['Pair']);
+      await expect(h.work.tasks.get(other, mine.id)).rejects.toMatchObject({ code: 'NOT_FOUND' });
+      for (const attempt of [
+        () => h.work.tasks.update(outsider, shared.id, { title: 'Taken' }),
+        () => h.work.tasks.addComment(outsider, shared.id, { body: 'hi' }),
+        () => h.work.tasks.addChecklistItem(outsider, shared.id, { title: 'x' }),
+        () => h.work.tasks.archive(outsider, shared.id),
+      ]) {
+        await expect(attempt()).rejects.toMatchObject({ code: 'NOT_FOUND' });
+      }
+      const { activity } = await h.work.dashboard.summary(outsider, { today: TODAY });
+      expect(activity).toEqual([]);
+    });
+
+    it('shows project tasks to the whole team', async () => {
+      const { id } = await project();
+      await task({ projectId: id });
+      expect(await list({}, outsider)).toEqual(['Write copy']);
+    });
+  });
+
+  describe('tasks', () => {
+    it('adds assignees to the project and records who was assigned', async () => {
+      const { id } = await project();
+      const created = await task({ projectId: id, assigneeIds: [other] });
+
+      expect((await h.work.projects.get(id)).members.map((m) => m.id)).toContain(other);
+      const assigned = created.activity.find((a) => a.action === 'task.assigned');
+      expect(assigned.detail).toEqual({ added: ['Team Mate'], removed: [] });
+    });
+
+    it('will not assign a removed or unknown person', async () => {
+      await h.team.removeMember(me, outsider, meta);
+      for (const assigneeId of [outsider, UNKNOWN]) {
+        await expect(task({ assigneeIds: [assigneeId] })).rejects.toMatchObject({
+          code: 'VALIDATION_ERROR',
+        });
+      }
+      expect(await list({})).toEqual([]);
+    });
+
+    it('stamps completion, clears it on reopening and keeps both in history', async () => {
+      const created = await task();
+      const done = await h.work.tasks.update(me, created.id, { status: 'COMPLETED' });
+      expect(done.completedAt).toBeInstanceOf(Date);
+
+      const reopened = await h.work.tasks.update(me, created.id, { status: 'IN_PROGRESS' });
+      expect(reopened.completedAt).toBeNull();
+      expect(reopened.activity.map((a) => a.action)).toEqual(
+        expect.arrayContaining(['task.completed', 'task.reopened']),
+      );
+    });
+
+    it('filters mine, overdue and completed by calendar date', async () => {
+      await task({ title: 'Late', dueDate: '2030-06-14', assigneeIds: [me] });
+      await task({ title: 'Today', dueDate: TODAY, assigneeIds: [me] });
+      await task({ title: 'Done', dueDate: '2030-06-01', status: 'COMPLETED', assigneeIds: [me] });
+      await task({ title: 'Theirs', assigneeIds: [other] });
+      await task({ title: 'Note to self' });
+
+      expect(await list({ scope: 'mine', state: 'open' })).toEqual([
+        'Late',
+        'Today',
+        'Note to self',
+      ]);
+      expect(await list({ scope: 'mine', state: 'overdue' })).toEqual(['Late']);
+      expect(await list({ state: 'completed' })).toEqual(['Done']);
+      expect(await list({ search: 'thei' })).toEqual(['Theirs']);
+    });
+
+    it('archives instead of deleting, and restores', async () => {
+      const created = await task();
+      await h.work.tasks.archive(me, created.id);
+      expect(await list({})).toEqual([]);
+      expect(await list({ state: 'archived' })).toEqual(['Write copy']);
+      await h.work.tasks.restore(me, created.id);
+      expect(await list({})).toEqual(['Write copy']);
+    });
+
+    it('manages a checklist', async () => {
+      const { id } = await task();
+      const added = await h.work.tasks.addChecklistItem(me, id, { title: 'Draft' });
+      const [item] = added.checklistItems;
+
+      const ticked = await h.work.tasks.updateChecklistItem(me, id, item.id, { done: true });
+      expect(ticked.checklist).toEqual({ total: 1, done: 1 });
+      const emptied = await h.work.tasks.removeChecklistItem(me, id, item.id);
+      expect(emptied.checklist).toEqual({ total: 0, done: 0 });
+    });
+
+    it('lets only the author change a comment', async () => {
+      const { id } = await task({ assigneeIds: [other] });
+      const commented = await h.work.tasks.addComment(me, id, { body: 'First' });
+      const [comment] = commented.comments;
+
+      await expect(
+        h.work.tasks.updateComment(other, id, comment.id, { body: 'Edited' }),
+      ).rejects.toMatchObject({ code: 'NOT_YOUR_COMMENT' });
+      await expect(h.work.tasks.removeComment(other, id, comment.id)).rejects.toMatchObject({
+        code: 'NOT_YOUR_COMMENT',
+      });
+      const removed = await h.work.tasks.removeComment(me, id, comment.id);
+      expect(removed.comments).toEqual([]);
+    });
+  });
+
+  it('summarises the dashboard without counting other people’s personal tasks', async () => {
+    const { id } = await project();
+    await task({ projectId: id, assigneeIds: [me], dueDate: '2030-06-01' });
+    await task({ projectId: id, assigneeIds: [other], dueDate: '2030-06-18' });
+    await task({ title: 'Private', assigneeIds: [me], dueDate: '2030-06-18' });
+
+    const summary = await h.work.dashboard.summary(me, { today: TODAY });
+
+    expect(summary.counts).toEqual({
+      open: 2,
+      overdue: 1,
+      dueSoon: 1,
+      completed: 0,
+      activeProjects: 1,
+    });
+    expect(summary.upcoming.map((t) => t.title)).toEqual(['Write copy', 'Private']);
+    const load = Object.fromEntries(summary.workload.map((w) => [w.person.username, w.open]));
+    expect(load).toEqual({ founder: 1, mate: 1, third: 0 });
+    const theirs = await h.work.dashboard.summary(other, { today: TODAY });
+    expect(JSON.stringify(theirs)).not.toContain('Private');
+  });
+
+  describe('HTTP wiring', () => {
+    let token;
+    const call = (method, path) => {
+      const agent = request(h.app);
+      return agent[method](`/api/v1${path}`)
+        .set('Origin', ORIGIN)
+        .set('Authorization', `Bearer ${token}`);
+    };
+
+    beforeEach(async () => {
+      token = (await h.signIn(founder)).accessToken;
+    });
+
+    it('creates and changes a project and task end to end', async () => {
+      const created = await call('post', '/projects').send({ name: 'Site' });
+      expect(created.status).toBe(201);
+      const projectId = created.body.data.project.id;
+
+      const added = await call('post', '/tasks').send({ title: 'Copy', projectId });
+      expect(added.status).toBe(201);
+      const taskId = added.body.data.task.id;
+
+      const patched = await call('patch', `/tasks/${taskId}`).send({ status: 'IN_PROGRESS' });
+      // A partial update must leave every other field alone.
+      expect(patched.body.data.task).toMatchObject({ status: 'IN_PROGRESS', title: 'Copy' });
+
+      const renamed = await call('patch', `/projects/${projectId}`).send({ name: 'Site 2' });
+      expect(renamed.body.data.project).toMatchObject({ name: 'Site 2', status: 'ACTIVE' });
+
+      for (const path of [
+        `/projects/${projectId}`,
+        `/projects/${projectId}/activity`,
+        `/tasks/${taskId}`,
+        '/tasks?scope=mine&state=open&today=2030-01-01',
+        '/projects?sort=priority',
+        '/dashboard?today=2030-01-01',
+      ]) {
+        const res = await call('get', path);
+        expect([path, res.status]).toEqual([path, 200]);
+        expect(res.headers['cache-control']).toBe('no-store');
+      }
+    });
+
+    it('rejects unknown fields, bad dates and empty updates', async () => {
+      for (const [method, path, body] of [
+        ['post', '/tasks', { title: 'x', createdById: UNKNOWN }],
+        ['post', '/tasks', { title: 'x', dueDate: '2030-02-30' }],
+        ['post', '/projects', { name: '   ' }],
+        ['patch', `/tasks/${UNKNOWN}`, {}],
+      ]) {
+        const res = await call(method, path).send(body);
+        expect([path, res.status]).toEqual([path, 400]);
+      }
+    });
+
+    it('requires a token and the application origin', async () => {
+      for (const path of ['/projects', '/tasks', '/dashboard']) {
+        expect((await request(h.app).get(`/api/v1${path}`)).status).toBe(401);
+      }
+      const res = await call('post', '/tasks')
+        .set('Origin', 'https://evil.test')
+        .send({ title: 'x' });
+      expect(res.status).toBe(403);
+    });
+  });
+});

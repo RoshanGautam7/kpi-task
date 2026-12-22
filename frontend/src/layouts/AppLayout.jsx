@@ -10,10 +10,10 @@ export function AppLayout() {
   const [menuOpen, setMenuOpen] = useState(false);
 
   return (
-    <div className="min-h-dvh lg:grid lg:grid-cols-[16rem_1fr]">
+    <div className="min-h-dvh lg:grid lg:grid-cols-[16rem_minmax(0,1fr)]">
       <Sidebar className="hidden lg:flex" />
 
-      <div className="flex min-h-dvh flex-col">
+      <div className="flex min-h-dvh min-w-0 flex-col">
         <Topbar onOpenMenu={() => setMenuOpen(true)} />
         <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 lg:px-8">
           <Outlet />

@@ -3,7 +3,10 @@
 Project and task management for one small team. Everyone has the same permissions.
 *Working name, configurable with `APP_NAME` and `VITE_APP_NAME`.*
 
-**Built so far:** sign-in, accounts and team members. Projects and tasks are not built yet.
+**Built so far:** sign-in and team members, projects (list, board, history), tasks
+(assignees, priority, due date, checklist, comments), My Tasks and a dashboard.
+Not built yet: notifications, attachments, recurring tasks, custom fields, calendar
+view and performance reports.
 
 ## Requirements
 
@@ -24,6 +27,12 @@ npm run user -- create # the first account; members add the rest in the app
 npm run dev:backend    # API on http://127.0.0.1:4000
 npm run dev:frontend   # app on http://localhost:5173 (second terminal)
 ```
+
+## Who sees what
+
+- Every member sees and edits every project and its tasks.
+- A task without a project is personal: only its creator and assignees see it.
+- Tasks and projects are archived, never deleted.
 
 ## Accounts
 

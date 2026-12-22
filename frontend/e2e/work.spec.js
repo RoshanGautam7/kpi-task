@@ -1,0 +1,130 @@
+import { expect, test } from '@playwright/test';
+
+// Runs without a backend: every call these pages make is stubbed.
+const ok = (data) => ({
+  status: 200,
+  contentType: 'application/json',
+  body: JSON.stringify({ success: true, message: 'ok', data }),
+});
+
+const me = {
+  id: 'me',
+  email: 'founder@team.test',
+  username: 'founder',
+  fullName: 'Founder',
+  status: 'ACTIVE',
+  active: true,
+};
+
+const task = (id, title, extra) => ({
+  id,
+  number: Number(id.slice(1)),
+  title,
+  description: '',
+  status: 'PENDING',
+  priority: 'MEDIUM',
+  dueDate: '2030-01-10',
+  completedAt: null,
+  archived: false,
+  project: { id: 'p1', name: 'Website relaunch', archived: false },
+  createdBy: me,
+  assignees: [me],
+  checklist: { done: 0, total: 0 },
+  ...extra,
+});
+const tasks = [
+  task('t1', 'Draft the home page copy', { status: 'IN_PROGRESS', priority: 'HIGH' }),
+  task('t2', 'A rather long task title that has to wrap or truncate on a narrow phone screen'),
+];
+const project = {
+  id: 'p1',
+  name: 'Website relaunch',
+  description: 'New marketing site.',
+  status: 'ACTIVE',
+  priority: 'HIGH',
+  startDate: null,
+  dueDate: '2030-02-01',
+  archived: false,
+  members: [me],
+  progress: { total: 2, completed: 0, percent: 0 },
+};
+const page1 = (items) => ({ items, page: 1, pageSize: 20, total: items.length });
+
+async function stubWork(page) {
+  await page.route('**/api/v1/**', (route) => {
+    const path = new URL(route.request().url()).pathname.replace('/api/v1/', '');
+    const replies = {
+      'auth/csrf': { csrfToken: 'test-csrf' },
+      'auth/refresh': { accessToken: 'test-access', user: me },
+      'team/members': { items: [me] },
+      dashboard: {
+        counts: { open: 2, overdue: 0, dueSoon: 1, completed: 0, activeProjects: 1 },
+        upcoming: tasks,
+        projects: [project],
+        workload: [{ person: me, open: 2, overdue: 0 }],
+        activity: [
+          {
+            id: 'a1',
+            action: 'task.created',
+            createdAt: '2030-01-01T10:00:00.000Z',
+            actor: me,
+            project,
+            task: tasks[0],
+            detail: null,
+          },
+        ],
+      },
+      projects: page1([project]),
+      'projects/p1': { project },
+      tasks: page1(tasks),
+      'tasks/t1': { task: { ...tasks[0], checklistItems: [], comments: [], activity: [] } },
+    };
+    return route.fulfill(ok(replies[path] ?? {}));
+  });
+}
+
+const overflow = (page) =>
+  page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+
+test.beforeEach(async ({ page }) => {
+  await stubWork(page);
+});
+
+for (const [name, path, landmark] of [
+  ['dashboard', '/', 'Your next tasks'],
+  ['projects', '/projects', 'Website relaunch'],
+  ['my-tasks', '/tasks', 'Draft the home page copy'],
+  ['project', '/projects/p1', 'Draft the home page copy'],
+]) {
+  test(`${name} renders without sideways scrolling`, async ({ page }, info) => {
+    await page.goto(path);
+    await expect(page.getByText(landmark).first()).toBeVisible();
+    expect(await overflow(page)).toBeLessThanOrEqual(0);
+    await page.screenshot({ path: info.outputPath(`${name}.png`), fullPage: true });
+  });
+}
+
+test('a task opens from a list and can be linked to', async ({ page }) => {
+  await page.goto('/tasks');
+  await page.getByRole('button', { name: 'Draft the home page copy' }).click();
+  await expect(page).toHaveURL(/task=t1/);
+  await expect(page.getByRole('dialog').getByLabel('Title')).toHaveValue(tasks[0].title);
+});
+
+test('the board scrolls inside the page and cards can be dragged', async ({ page, isMobile }) => {
+  await page.goto('/projects/p1');
+  await page.getByRole('button', { name: 'Board' }).click();
+  await expect(page.getByRole('region', { name: 'In progress' })).toBeVisible();
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
+
+  // Touch screens use each card's status menu instead.
+  test.skip(isMobile, 'Dragging is a mouse gesture');
+  const moved = page.waitForRequest((request) => request.method() === 'PATCH');
+  await page
+    .locator('article', { hasText: tasks[0].title })
+    .dragTo(page.getByRole('region', { name: 'Pending' }));
+
+  const request = await moved;
+  expect(request.url()).toContain('/tasks/t1');
+  expect(request.postDataJSON()).toEqual({ status: 'PENDING' });
+});

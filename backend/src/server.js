@@ -8,6 +8,7 @@ import { createTokenService } from './lib/tokens.js';
 import { createAccountService } from './modules/auth/account.service.js';
 import { createAuthService } from './modules/auth/auth.service.js';
 import { createTeamService } from './modules/auth/team.service.js';
+import { createWorkServices } from './modules/work/index.js';
 
 const HOST = '127.0.0.1';
 const SHUTDOWN_TIMEOUT_MS = 10_000;
@@ -29,8 +30,9 @@ const tokens = createTokenService(env);
 const service = createAuthService({ db, tokens });
 const account = createAccountService({ db });
 const team = createTeamService({ db });
+const work = createWorkServices({ db });
 
-const server = createApp({ env, logger, service, account, team, tokens }).listen(
+const server = createApp({ env, logger, service, account, team, tokens, work }).listen(
   env.PORT,
   HOST,
   (error) => {

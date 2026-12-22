@@ -1,7 +1,8 @@
 import { useId } from 'react';
 import { cn } from '@/lib/cn';
 
-export function Input({ label, hint, error, className, id, ...props }) {
+/** `hideLabel` keeps the label for screen readers only. */
+export function Input({ label, hideLabel, hint, error, className, id, ...props }) {
   const generated = useId();
   const inputId = id ?? generated;
   const messageId = `${inputId}-message`;
@@ -9,7 +10,7 @@ export function Input({ label, hint, error, className, id, ...props }) {
 
   return (
     <div className="grid gap-1.5">
-      <label htmlFor={inputId} className="text-[13px] font-medium">
+      <label htmlFor={inputId} className={cn('text-[13px] font-medium', hideLabel && 'sr-only')}>
         {label}
       </label>
       <input

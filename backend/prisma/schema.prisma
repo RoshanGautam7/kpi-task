@@ -1,4 +1,4 @@
-// Authentication and account data model (Phase 2). A single shared team, so
+// Data model: accounts, projects and tasks. A single shared team, so
 // there is no workspace/tenant layer and no Row-Level Security: authorization is
 // enforced in the service layer. Grants and constraints live in the migrations.
 
@@ -20,24 +20,31 @@ enum UserStatus {
 /// A team member's account. The first one is created with `npm run user`; after
 /// that, members add each other. Too many wrong passwords sets lockedAt.
 model User {
-  id                String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  email             String    @unique @db.VarChar(254)
-  username          String    @unique @db.VarChar(30)
-  passwordHash      String    @map("password_hash")
-  failedLoginCount  Int       @default(0) @map("failed_login_count")
-  lockedAt          DateTime? @map("locked_at") @db.Timestamptz(3)
-  fullName          String    @map("full_name") @db.VarChar(200)
-  avatarUrl         String?   @map("avatar_url")
+  id                String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  email             String     @unique @db.VarChar(254)
+  username          String     @unique @db.VarChar(30)
+  passwordHash      String     @map("password_hash")
+  failedLoginCount  Int        @default(0) @map("failed_login_count")
+  lockedAt          DateTime?  @map("locked_at") @db.Timestamptz(3)
+  fullName          String     @map("full_name") @db.VarChar(200)
+  avatarUrl         String?    @map("avatar_url")
   status            UserStatus @default(ACTIVE)
-  lastLoginAt       DateTime? @map("last_login_at") @db.Timestamptz(3)
-  passwordChangedAt DateTime? @map("password_changed_at") @db.Timestamptz(3)
-  deactivatedAt     DateTime? @map("deactivated_at") @db.Timestamptz(3)
-  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  lastLoginAt       DateTime?  @map("last_login_at") @db.Timestamptz(3)
+  passwordChangedAt DateTime?  @map("password_changed_at") @db.Timestamptz(3)
+  deactivatedAt     DateTime?  @map("deactivated_at") @db.Timestamptz(3)
+  createdAt         DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   sessions    UserSession[]
   loginEvents LoginEvent[]
   auditLogs   AuditLog[]    @relation("AuditActor")
+
+  createdProjects Project[]       @relation("ProjectCreator")
+  projects        ProjectMember[]
+  createdTasks    Task[]          @relation("TaskCreator")
+  assignments     TaskAssignee[]
+  comments        Comment[]
+  activities      Activity[]
 
   @@map("users")
 }
@@ -65,16 +72,16 @@ model UserSession {
 /// A single-use refresh token. Rotation links each token to its replacement so a
 /// reused (already-rotated) token can be detected and the session revoked.
 model RefreshToken {
-  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  sessionId    String    @map("session_id") @db.Uuid
-  session      UserSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
-  tokenHash    String    @unique @map("token_hash")
-  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
-  expiresAt    DateTime  @map("expires_at") @db.Timestamptz(3)
-  usedAt       DateTime? @map("used_at") @db.Timestamptz(3)
-  replacedById String?   @unique @map("replaced_by_id") @db.Uuid
-  replacedBy   RefreshToken?  @relation("TokenRotation", fields: [replacedById], references: [id], onDelete: SetNull)
-  replaces     RefreshToken?  @relation("TokenRotation")
+  id           String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  sessionId    String        @map("session_id") @db.Uuid
+  session      UserSession   @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  tokenHash    String        @unique @map("token_hash")
+  createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  expiresAt    DateTime      @map("expires_at") @db.Timestamptz(3)
+  usedAt       DateTime?     @map("used_at") @db.Timestamptz(3)
+  replacedById String?       @unique @map("replaced_by_id") @db.Uuid
+  replacedBy   RefreshToken? @relation("TokenRotation", fields: [replacedById], references: [id], onDelete: SetNull)
+  replaces     RefreshToken? @relation("TokenRotation")
 
   @@index([sessionId])
   @@map("refresh_tokens")
@@ -115,4 +122,155 @@ model AuditLog {
   @@index([actorUserId, createdAt])
   @@index([action, createdAt])
   @@map("audit_logs")
+}
+
+enum ProjectStatus {
+  PLANNING
+  ACTIVE
+  ON_HOLD
+  COMPLETED
+
+  @@map("project_status")
+}
+
+/// Declared lowest first, so sorting descending puts urgent work at the top.
+enum Priority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+
+  @@map("priority")
+}
+
+enum TaskStatus {
+  PENDING
+  IN_PROGRESS
+  IN_REVIEW
+  COMPLETED
+  ON_HOLD
+  CANCELLED
+
+  @@map("task_status")
+}
+
+/// Archived, never deleted: its tasks and history stay.
+model Project {
+  id          String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name        String        @db.VarChar(200)
+  description String        @default("")
+  status      ProjectStatus @default(ACTIVE)
+  priority    Priority      @default(MEDIUM)
+  startDate   DateTime?     @map("start_date") @db.Date
+  dueDate     DateTime?     @map("due_date") @db.Date
+  archivedAt  DateTime?     @map("archived_at") @db.Timestamptz(3)
+  createdById String        @map("created_by_id") @db.Uuid
+  createdBy   User          @relation("ProjectCreator", fields: [createdById], references: [id])
+  createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  members    ProjectMember[]
+  tasks      Task[]
+  activities Activity[]
+
+  @@map("projects")
+}
+
+model ProjectMember {
+  projectId String   @map("project_id") @db.Uuid
+  project   Project  @relation(fields: [projectId], references: [id])
+  userId    String   @map("user_id") @db.Uuid
+  user      User     @relation(fields: [userId], references: [id])
+  addedAt   DateTime @default(now()) @map("added_at") @db.Timestamptz(3)
+
+  @@id([projectId, userId])
+  @@index([userId])
+  @@map("project_members")
+}
+
+/// A task without a project is personal: only its creator and assignees see it.
+model Task {
+  id          String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  number      Int        @unique @default(autoincrement())
+  projectId   String?    @map("project_id") @db.Uuid
+  project     Project?   @relation(fields: [projectId], references: [id])
+  title       String     @db.VarChar(200)
+  description String     @default("")
+  status      TaskStatus @default(PENDING)
+  priority    Priority   @default(MEDIUM)
+  dueDate     DateTime?  @map("due_date") @db.Date
+  completedAt DateTime?  @map("completed_at") @db.Timestamptz(3)
+  archivedAt  DateTime?  @map("archived_at") @db.Timestamptz(3)
+  createdById String     @map("created_by_id") @db.Uuid
+  createdBy   User       @relation("TaskCreator", fields: [createdById], references: [id])
+  createdAt   DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  assignees  TaskAssignee[]
+  checklist  ChecklistItem[]
+  comments   Comment[]
+  activities Activity[]
+
+  @@index([projectId, status])
+  @@index([dueDate])
+  @@index([createdById])
+  @@map("tasks")
+}
+
+model TaskAssignee {
+  taskId     String   @map("task_id") @db.Uuid
+  task       Task     @relation(fields: [taskId], references: [id])
+  userId     String   @map("user_id") @db.Uuid
+  user       User     @relation(fields: [userId], references: [id])
+  assignedAt DateTime @default(now()) @map("assigned_at") @db.Timestamptz(3)
+
+  @@id([taskId, userId])
+  @@index([userId])
+  @@map("task_assignees")
+}
+
+model ChecklistItem {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  taskId    String   @map("task_id") @db.Uuid
+  task      Task     @relation(fields: [taskId], references: [id])
+  title     String   @db.VarChar(200)
+  done      Boolean  @default(false)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([taskId])
+  @@map("checklist_items")
+}
+
+model Comment {
+  id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  taskId    String    @map("task_id") @db.Uuid
+  task      Task      @relation(fields: [taskId], references: [id])
+  authorId  String    @map("author_id") @db.Uuid
+  author    User      @relation(fields: [authorId], references: [id])
+  body      String
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  editedAt  DateTime? @map("edited_at") @db.Timestamptz(3)
+  deletedAt DateTime? @map("deleted_at") @db.Timestamptz(3)
+
+  @@index([taskId, createdAt])
+  @@map("comments")
+}
+
+/// Append-only history of who changed what, including every assignment change.
+model Activity {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  actorId   String   @map("actor_id") @db.Uuid
+  actor     User     @relation(fields: [actorId], references: [id])
+  projectId String?  @map("project_id") @db.Uuid
+  project   Project? @relation(fields: [projectId], references: [id])
+  taskId    String?  @map("task_id") @db.Uuid
+  task      Task?    @relation(fields: [taskId], references: [id])
+  action    String   @db.VarChar(40)
+  detail    Json?
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([projectId, createdAt])
+  @@index([taskId, createdAt])
+  @@index([createdAt])
+  @@map("activities")
 }

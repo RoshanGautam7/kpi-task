@@ -2,6 +2,9 @@ import { createBrowserRouter } from 'react-router';
 import { RequireAnonymous, RequireAuth } from '@/components/auth/guards';
 import { AccountPage } from '@/features/account/AccountPage';
 import { LoginPage } from '@/features/auth/LoginPage';
+import { ProjectPage } from '@/features/projects/ProjectPage';
+import { ProjectsPage } from '@/features/projects/ProjectsPage';
+import { MyTasksPage } from '@/features/tasks/MyTasksPage';
 import { TeamPage } from '@/features/team/TeamPage';
 import { ComingSoonPage } from '@/features/system/ComingSoonPage';
 import { DashboardPage } from '@/features/dashboard/DashboardPage';
@@ -10,14 +13,9 @@ import { AuthLayout } from '@/layouts/AuthLayout';
 
 const appChildren = [
   { index: true, element: <DashboardPage /> },
-  {
-    path: 'projects',
-    element: <ComingSoonPage title="Projects" description="Create and manage team projects." />,
-  },
-  {
-    path: 'tasks',
-    element: <ComingSoonPage title="My Tasks" description="Everything assigned to you." />,
-  },
+  { path: 'projects', element: <ProjectsPage /> },
+  { path: 'projects/:projectId', element: <ProjectPage /> },
+  { path: 'tasks', element: <MyTasksPage /> },
   { path: 'team', element: <TeamPage /> },
   { path: 'account', element: <AccountPage /> },
 ];
