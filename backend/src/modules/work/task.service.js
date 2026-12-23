@@ -354,6 +354,13 @@ export function createTaskService({ db, clock = () => new Date() }) {
     /** Moves the deadline later and keeps the old date, the new one and the reason. */
     extend: (userId, id, { dueDate, note }) =>
       onTask(userId, id, async (tx, task) => {
+        // Otherwise anyone could move their own deadline to avoid being late.
+        if (task.assignees.some((assignee) => assignee.userId === userId)) {
+          throw new ForbiddenError(
+            'A teammate has to extend the deadline on your own task',
+            'OWN_DEADLINE',
+          );
+        }
         if (CLOSED.includes(task.status)) {
           throw new AppError(409, 'TASK_CLOSED', 'Reopen the task before extending its deadline');
         }

@@ -745,7 +745,7 @@ describe.skipIf(!RUN_DB)('projects and tasks (integration)', () => {
     const refused = { errors: [expect.objectContaining({ field: 'body.dueDate' })] };
 
     it('extends a task deadline and keeps the reason', async () => {
-      const { id } = await task({ dueDate: '2030-06-10' }, me);
+      const { id } = await task({ dueDate: '2030-06-10', assigneeIds: [other] }, me);
       const first = { dueDate: '2030-06-20', note: 'Waiting on the client' };
       await h.work.tasks.extend(me, id, first);
       const after = await h.work.tasks.extend(me, id, { dueDate: '2030-06-25', note: 'Again' });
@@ -756,6 +756,17 @@ describe.skipIf(!RUN_DB)('projects and tasks (integration)', () => {
         ['2030-06-20', '2030-06-25', 'Again', 'founder'],
         ['2030-06-10', '2030-06-20', 'Waiting on the client', 'founder'],
       ]);
+    });
+
+    it('needs a teammate to extend the deadline on your own task', async () => {
+      const { id } = await task({ dueDate: '2030-06-10', assigneeIds: [other] }, me);
+      const change = { dueDate: '2030-06-20', note: 'More time' };
+
+      await expect(h.work.tasks.extend(other, id, change)).rejects.toMatchObject({
+        code: 'OWN_DEADLINE',
+      });
+      const after = await h.work.tasks.extend(me, id, change);
+      expect(after.dueDate).toBe('2030-06-20');
     });
 
     it('will not move a task deadline later without a reason', async () => {

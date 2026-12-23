@@ -369,7 +369,30 @@ test('someone can say they will miss a meeting', async ({ page }) => {
   expect((await sent).postDataJSON()).toMatchObject({ reason: 'Family event' });
 });
 
-test('extending a task deadline asks why', async ({ page }) => {
+test('you cannot extend the deadline on your own task', async ({ page }) => {
+  await page.goto('/tasks?task=t1');
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByText('A teammate has to extend the deadline')).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Extend deadline' })).toHaveCount(0);
+});
+
+test('extending a teammate’s task deadline asks why', async ({ page }) => {
+  // The same task, given to someone other than the signed-in Founder.
+  await page.route('**/api/v1/tasks/t1', (route) =>
+    route.fulfill(
+      ok({
+        task: {
+          ...tasks[0],
+          assignees: [teammate],
+          checklistItems: [],
+          extensions: [],
+          comments: [],
+          activity: [],
+          attachments: [],
+        },
+      }),
+    ),
+  );
   await page.goto('/tasks?task=t1');
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('button', { name: 'Extend deadline' }).click();

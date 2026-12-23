@@ -10,6 +10,7 @@ import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { Textarea } from '@/components/ui/Textarea';
+import { useAuth } from '@/contexts/AuthContext';
 import { formatDateTime } from '@/lib/dates';
 import { ActivityList } from '@/features/work/ActivityList';
 import { isClosed, PRIORITIES, TASK_STATUSES } from '@/features/work/constants';
@@ -28,6 +29,7 @@ const Section = ({ title, children }) => (
 
 function TaskDetail({ task, onDeleted }) {
   const queryClient = useQueryClient();
+  const { user } = useAuth();
   const [description, setDescription] = useState(null);
   const [item, setItem] = useState('');
   const [comment, setComment] = useState('');
@@ -44,6 +46,7 @@ function TaskDetail({ task, onDeleted }) {
   });
   const patch = (body) => save.mutate((id) => api.updateTask(id, body));
   const frozen = task.archived || Boolean(task.project?.archived);
+  const mine = task.assignees.some((person) => person.id === user.id);
 
   const addItem = (event) => {
     event.preventDefault();
@@ -115,7 +118,10 @@ function TaskDetail({ task, onDeleted }) {
             }}
           />
         </div>
-        {task.dueDate && !isClosed(task) && !frozen && (
+        {task.dueDate && !isClosed(task) && !frozen && mine && (
+          <p className="text-muted text-xs">A teammate has to extend the deadline on your task.</p>
+        )}
+        {task.dueDate && !isClosed(task) && !frozen && !mine && (
           <ExtendDeadline
             current={task.dueDate}
             saving={save.isPending}

@@ -57,7 +57,7 @@ npm run dev:frontend   # app on http://localhost:5173 (second terminal)
 ## Deadlines
 
 - A deadline moves later only through Extend deadline, which needs a reason. The old date, new date, reason and who did it stay on the task or project.
-- The new date is the deadline, including for the KPI. Finished tasks and completed projects cannot be extended.
+- The new date is the deadline, including for the KPI. Finished tasks and completed projects cannot be extended. Nobody can extend a task assigned to them; a teammate has to.
 
 ## Accounts
 
