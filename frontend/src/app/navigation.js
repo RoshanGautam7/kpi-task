@@ -6,7 +6,6 @@ import {
   LayoutDashboard,
   ListChecks,
   Palette,
-  TriangleAlert,
   Users,
 } from 'lucide-react';
 
@@ -20,8 +19,6 @@ export const primaryNav = [
   { to: '/checkins', label: 'Check-ins', icon: Clock },
   { to: '/meetings', label: 'Meetings', icon: CalendarCheck },
   { to: '/team', label: 'Team', icon: Users },
-  // Dummy item for testing errors: no route exists, so it opens "Page not found".
-  { to: '/error', label: 'Error', icon: TriangleAlert },
 ];
 
 const devNav = [{ to: '/styleguide', label: 'Styleguide', icon: Palette }];
