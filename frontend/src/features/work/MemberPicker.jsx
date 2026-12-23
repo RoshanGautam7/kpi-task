@@ -1,16 +1,22 @@
 import { Button } from '@/components/ui/Button';
+import { useAuth } from '@/contexts/AuthContext';
 import { useMembers } from './hooks';
 
 /**
  * Checkboxes for active teammates, plus anyone already chosen who has since left.
  * `only` limits the choice to those ids, such as the members of a project.
+ * You are not offered yourself, as a teammate has to add you; `allowSelf` keeps
+ * the box for someone who was already there.
  */
-export function MemberPicker({ label, value, onChange, only, disabled, error }) {
+export function MemberPicker({ label, value, onChange, only, allowSelf, hint, disabled, error }) {
+  const { user } = useAuth();
   const members = useMembers();
   const options = (members.data ?? []).filter(
     (member) =>
       value.includes(member.id) ||
-      (member.status === 'ACTIVE' && (!only || only.includes(member.id))),
+      (member.status === 'ACTIVE' &&
+        (!only || only.includes(member.id)) &&
+        (member.id !== user.id || allowSelf)),
   );
   const toggle = (id) =>
     onChange(value.includes(id) ? value.filter((other) => other !== id) : [...value, id]);
@@ -46,8 +52,13 @@ export function MemberPicker({ label, value, onChange, only, disabled, error }) 
         )}
       </div>
       {members.isSuccess && options.length === 0 && (
-        <p className="text-muted text-xs">No one to choose yet. Add people to the project first.</p>
+        <p className="text-muted text-xs">
+          {only
+            ? 'No one you can assign yet. Add a teammate to the project first.'
+            : 'No teammates to choose yet. Add them on the Team page.'}
+        </p>
       )}
+      {hint && <p className="text-muted text-xs">{hint}</p>}
       {members.isError && <p className="text-danger text-xs">Could not load the team.</p>}
       {error && <p className="text-danger text-xs">{error}</p>}
     </fieldset>

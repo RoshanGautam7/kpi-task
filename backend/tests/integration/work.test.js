@@ -69,16 +69,52 @@ describe.skipIf(!RUN_DB)('projects and tasks (integration)', () => {
     outsider = (await h.team.addMember(null, third, meta)).id;
   });
 
-  const project = (data) => h.work.projects.create(me, { ...projectInput, ...data });
-  const task = (data, userId = me) => h.work.tasks.create(userId, { ...taskInput, ...data });
+  // Nobody can add themselves, so the default actor is someone not being added.
+  const notIn = (ids = []) => [me, other, outsider].find((id) => !ids.includes(id));
+  const project = (data, userId = notIn(data?.memberIds)) =>
+    h.work.projects.create(userId, { ...projectInput, ...data });
+  const task = (data, userId = notIn(data?.assigneeIds)) =>
+    h.work.tasks.create(userId, { ...taskInput, ...data });
   const list = async (query, userId = me) =>
     (await h.work.tasks.list(userId, { ...listInput, ...query })).items.map((t) => t.title);
 
+  describe('self-assignment', () => {
+    const refused = (field) => ({ errors: [expect.objectContaining({ field })] });
+
+    it('leaves the creator off a new project and will not let them join it', async () => {
+      const created = await project({ memberIds: [other] }, me);
+      expect(created.members.map((m) => m.id)).toEqual([other]);
+
+      await expect(project({ memberIds: [me] }, me)).rejects.toMatchObject(
+        refused('body.memberIds'),
+      );
+      await expect(
+        h.work.projects.update(me, created.id, { memberIds: [other, me] }),
+      ).rejects.toMatchObject(refused('body.memberIds'));
+      const joined = await h.work.projects.update(other, created.id, { memberIds: [other, me] });
+      expect(joined.members.map((m) => m.id).sort()).toEqual([me, other].sort());
+    });
+
+    it('will not let someone assign a task to themselves', async () => {
+      await expect(task({ assigneeIds: [me] }, me)).rejects.toMatchObject(
+        refused('body.assigneeIds'),
+      );
+      const open = await task({}, me);
+      await expect(h.work.tasks.update(me, open.id, { assigneeIds: [me] })).rejects.toMatchObject(
+        refused('body.assigneeIds'),
+      );
+      // Kept when already there, so other edits to the task still save.
+      const given = await task({ assigneeIds: [me] }, other);
+      const saved = await h.work.tasks.update(me, given.id, { assigneeIds: [me, other] });
+      expect(saved.assignees).toHaveLength(2);
+    });
+  });
+
   describe('projects', () => {
-    it('includes its creator as a member and records the creation', async () => {
+    it('records the creation', async () => {
       const created = await project({ memberIds: [other] });
 
-      expect(created.members.map((m) => m.username).sort()).toEqual(['founder', 'mate']);
+      expect(created.members.map((m) => m.username)).toEqual(['mate']);
       expect(created.progress).toEqual({ total: 0, completed: 0, percent: 0 });
       const history = await h.work.projects.activity(created.id, { page: 1, pageSize: 10 });
       expect(history.items.map((a) => a.action)).toEqual(['project.created']);
@@ -98,13 +134,13 @@ describe.skipIf(!RUN_DB)('projects and tasks (integration)', () => {
       const { id } = await project({ memberIds: [other] });
       const open = await task({ projectId: id, assigneeIds: [other] });
 
-      await expect(h.work.projects.update(me, id, { memberIds: [me] })).rejects.toMatchObject({
+      await expect(h.work.projects.update(me, id, { memberIds: [] })).rejects.toMatchObject({
         code: 'MEMBER_HAS_TASKS',
       });
 
       await h.work.tasks.update(me, open.id, { assigneeIds: [] });
-      const updated = await h.work.projects.update(me, id, { memberIds: [me] });
-      expect(updated.members.map((m) => m.id)).toEqual([me]);
+      const updated = await h.work.projects.update(me, id, { memberIds: [] });
+      expect(updated.members).toEqual([]);
     });
 
     it('rejects a due date before the start date', async () => {
@@ -115,7 +151,7 @@ describe.skipIf(!RUN_DB)('projects and tasks (integration)', () => {
     });
 
     it('freezes tasks while archived and hides them from the overview lists', async () => {
-      const { id } = await project();
+      const { id } = await project({ memberIds: [me] });
       const created = await task({ projectId: id, assigneeIds: [me] });
       await h.work.projects.archive(me, id);
 
@@ -160,7 +196,7 @@ describe.skipIf(!RUN_DB)('projects and tasks (integration)', () => {
 
   describe('tasks', () => {
     it('records who was assigned', async () => {
-      const { id } = await project({ memberIds: [other] });
+      const { id } = await project({ memberIds: [me, other] });
       const created = await task({ projectId: id, assigneeIds: [me, other] });
 
       const assigned = created.activity.find((a) => a.action === 'task.assigned');
@@ -257,7 +293,7 @@ describe.skipIf(!RUN_DB)('projects and tasks (integration)', () => {
   });
 
   it('summarises the dashboard without counting other people’s personal tasks', async () => {
-    const { id } = await project({ memberIds: [other] });
+    const { id } = await project({ memberIds: [me, other] });
     await task({ projectId: id, assigneeIds: [me], dueDate: '2030-06-01' });
     await task({ projectId: id, assigneeIds: [other], dueDate: '2030-06-18' });
     await task({ title: 'Private', assigneeIds: [me], dueDate: '2030-06-18' });
@@ -275,7 +311,9 @@ describe.skipIf(!RUN_DB)('projects and tasks (integration)', () => {
     const load = Object.fromEntries(summary.workload.map((w) => [w.person.username, w.open]));
     expect(load).toEqual({ founder: 1, mate: 1, third: 0 });
     const theirs = await h.work.dashboard.summary(other, { today: TODAY });
-    expect(JSON.stringify(theirs)).not.toContain('Private');
+    expect(JSON.stringify(theirs)).toContain('Private');
+    const unrelated = await h.work.dashboard.summary(outsider, { today: TODAY });
+    expect(JSON.stringify(unrelated)).not.toContain('Private');
   });
 
   describe('deleting', () => {
@@ -403,7 +441,7 @@ describe.skipIf(!RUN_DB)('projects and tasks (integration)', () => {
     // today is 15 June 2030
     let projectId;
     beforeEach(async () => {
-      projectId = (await project({ memberIds: [other] })).id;
+      projectId = (await project({ memberIds: [me, other] })).id;
     });
 
     const due = (title, dueDate, data) =>

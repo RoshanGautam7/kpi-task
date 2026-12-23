@@ -15,6 +15,12 @@ const ORDER = {
 const badMembers = () =>
   new ValidationError([{ field: 'body.memberIds', message: 'Choose active team members' }]);
 
+// Someone else has to put you on a project.
+const selfAdded = () =>
+  new ValidationError([
+    { field: 'body.memberIds', message: 'You cannot add yourself. A teammate has to do it.' },
+  ]);
+
 function checkDates(startDate, dueDate) {
   if (startDate && dueDate && dueDate < startDate) {
     throw new ValidationError([
@@ -76,16 +82,16 @@ export function createProjectService({ db, clock = () => new Date() }) {
 
     create(actorId, { memberIds, startDate, dueDate, ...data }) {
       checkDates(startDate, dueDate);
-      const members = [...new Set([actorId, ...memberIds])];
       return db.transaction(async (tx) => {
-        if ((await repo.countActiveUsers(tx, members)) !== members.length) throw badMembers();
+        if (memberIds.includes(actorId)) throw selfAdded();
+        if ((await repo.countActiveUsers(tx, memberIds)) !== memberIds.length) throw badMembers();
         const project = await repo.createProject(tx, {
           ...data,
           startDate: toDate(startDate),
           dueDate: toDate(dueDate),
           createdById: actorId,
         });
-        await repo.addProjectMembers(tx, project.id, members);
+        await repo.addProjectMembers(tx, project.id, memberIds);
         await repo.record(tx, { actorId, projectId: project.id, action: 'project.created' });
         return view(tx, project.id);
       });
@@ -103,6 +109,7 @@ export function createProjectService({ db, clock = () => new Date() }) {
           const current = project.members.map((member) => member.userId);
           const added = memberIds.filter((userId) => !current.includes(userId));
           const removed = current.filter((userId) => !memberIds.includes(userId));
+          if (added.includes(actorId)) throw selfAdded();
           if ((await repo.countActiveUsers(tx, added)) !== added.length) throw badMembers();
           if (removed.length) {
             const busy = await repo.countTasks(tx, {

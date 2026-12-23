@@ -18,9 +18,8 @@ function ProjectForm({ project, onDone, onCreated }) {
   const { user } = useAuth();
   const toast = useToast();
   const refresh = useRefreshWork();
-  const [memberIds, setMemberIds] = useState(
-    project ? project.members.map((member) => member.id) : [user.id],
-  );
+  const original = project?.members.map((member) => member.id) ?? [];
+  const [memberIds, setMemberIds] = useState(original);
   const {
     register,
     handleSubmit,
@@ -76,7 +75,12 @@ function ProjectForm({ project, onDone, onCreated }) {
         <Input label="Start date" type="date" {...register('startDate')} />
         <Input label="Due date" type="date" {...register('dueDate')} />
       </div>
-      <MemberPicker label="Members" value={memberIds} onChange={setMemberIds} />
+      <MemberPicker
+        label="Members"
+        value={memberIds}
+        onChange={setMemberIds}
+        allowSelf={original.includes(user.id)}
+      />
       <div className="flex justify-end gap-2">
         <Button variant="secondary" onClick={onDone}>
           Cancel

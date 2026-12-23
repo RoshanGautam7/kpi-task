@@ -99,12 +99,16 @@ export function createTaskService({ db, clock = () => new Date() }) {
 
   /**
    * Applies an assignment change. Only newly added people are checked, so a task
-   * keeps whoever already had it. On a project they must be project members.
+   * keeps whoever already had it. Nobody adds themselves, and on a project the
+   * people added must be project members.
    */
-  async function assign(tx, { taskId, project, current, next }) {
+  async function assign(tx, { actorId, taskId, project, current, next }) {
     const added = next.filter((userId) => !current.includes(userId));
     const removed = current.filter((userId) => !next.includes(userId));
     if (!added.length && !removed.length) return null;
+    if (added.includes(actorId)) {
+      throw badAssignees('You cannot assign yourself. A teammate has to do it.');
+    }
     const members = project?.members.map((member) => member.userId);
     if (members && !added.every((userId) => members.includes(userId))) {
       throw badAssignees('Only people on this project can be assigned');
@@ -218,6 +222,7 @@ export function createTaskService({ db, clock = () => new Date() }) {
         const history = { actorId: userId, projectId, taskId: task.id };
         await repo.record(tx, { ...history, action: 'task.created' });
         const change = await assign(tx, {
+          actorId: userId,
           taskId: task.id,
           project,
           current: [],
@@ -257,6 +262,7 @@ export function createTaskService({ db, clock = () => new Date() }) {
 
         if (assigneeIds) {
           const change = await assign(tx, {
+            actorId: userId,
             taskId: id,
             project,
             current: task.assignees.map((assignee) => assignee.userId),

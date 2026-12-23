@@ -10,7 +10,6 @@ import { Modal } from '@/components/ui/Modal';
 import { Select } from '@/components/ui/Select';
 import { Textarea } from '@/components/ui/Textarea';
 import { useToast } from '@/components/ui/Toast';
-import { useAuth } from '@/contexts/AuthContext';
 import { PRIORITIES } from '@/features/work/constants';
 import { FilePicker } from '@/features/work/FilePicker';
 import { fileProblem, formatSize } from '@/features/work/files';
@@ -20,10 +19,9 @@ import { toFormMessage } from '@/lib/formErrors';
 import { ChecklistDraft } from './ChecklistDraft';
 
 function CreateForm({ projectId, onDone }) {
-  const { user } = useAuth();
   const toast = useToast();
   const refresh = useRefreshWork();
-  const [assigneeIds, setAssigneeIds] = useState([user.id]);
+  const [assigneeIds, setAssigneeIds] = useState([]);
   const [checklist, setChecklist] = useState([]);
   const [files, setFiles] = useState([]);
   const projects = useQuery({
@@ -113,7 +111,13 @@ function CreateForm({ projectId, onDone }) {
         <Select label="Priority" options={PRIORITIES} {...register('priority')} />
         <Input label="Due date" type="date" {...register('dueDate')} />
       </div>
-      <MemberPicker label="Assignees" value={assignees} onChange={setAssigneeIds} only={only} />
+      <MemberPicker
+        label="Assignees"
+        value={assignees}
+        onChange={setAssigneeIds}
+        only={only}
+        hint={chosenId ? null : 'Leave everyone unticked to keep it as your own to-do.'}
+      />
       <ChecklistDraft items={checklist} onChange={setChecklist} />
       <div className="grid grid-cols-1 gap-2">
         <p className="text-[13px] font-medium">Files</p>

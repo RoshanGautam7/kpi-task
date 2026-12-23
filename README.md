@@ -32,6 +32,7 @@ npm run dev:frontend   # app on http://localhost:5173 (second terminal)
 
 - Every member sees and edits every project and its tasks.
 - A project task can only be assigned to people on that project.
+- Nobody can add themselves to a project or a task; a teammate has to.
 - A task without a project is personal: only its creator and assignees see it.
 - Archiving hides a task or project and keeps everything in it.
 - Deleting is permanent and takes the checklist, comments, files and history with it. A project with a completed task cannot be deleted. Who deleted what stays in the audit log.

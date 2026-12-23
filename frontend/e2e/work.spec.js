@@ -16,6 +16,8 @@ const me = {
   active: true,
 };
 
+const teammate = { ...me, id: 'mate', username: 'mate', fullName: 'Team Mate' };
+
 // On the team, but not on the project.
 const outsider = { ...me, id: 'out', username: 'outsider', fullName: 'Not On Project' };
 
@@ -49,7 +51,7 @@ const project = {
   startDate: null,
   dueDate: '2030-02-01',
   archived: false,
-  members: [me],
+  members: [me, teammate],
   deletable: true,
   progress: { total: 2, completed: 0, percent: 0 },
 };
@@ -61,7 +63,7 @@ async function stubWork(page) {
     const replies = {
       'auth/csrf': { csrfToken: 'test-csrf' },
       'auth/refresh': { accessToken: 'test-access', user: me },
-      'team/members': { items: [me, outsider] },
+      'team/members': { items: [me, teammate, outsider] },
       kpi: {
         period: 'month',
         from: '2030-01-01',
@@ -173,8 +175,10 @@ test('a project task offers only the people on the project', async ({ page }) =>
   await page.goto('/projects/p1');
   await page.getByRole('button', { name: 'New task' }).click();
   const dialog = page.getByRole('dialog');
-  await expect(dialog.getByRole('checkbox', { name: 'Founder' })).toBeChecked();
+  await expect(dialog.getByRole('checkbox', { name: 'Team Mate' })).not.toBeChecked();
   await expect(dialog.getByRole('checkbox', { name: 'Not On Project' })).toHaveCount(0);
+  // Signed in as Founder, who cannot assign themselves.
+  await expect(dialog.getByRole('checkbox', { name: 'Founder' })).toHaveCount(0);
 });
 
 test('a personal task offers the whole team', async ({ page }) => {
@@ -183,6 +187,7 @@ test('a personal task offers the whole team', async ({ page }) => {
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('button', { name: 'Select all' }).click();
   await expect(dialog.getByRole('checkbox', { name: 'Not On Project' })).toBeChecked();
+  await expect(dialog.getByRole('checkbox', { name: 'Founder' })).toHaveCount(0);
 });
 
 test('a new task can carry checklist steps and a file', async ({ page }) => {
@@ -253,6 +258,14 @@ test('the KPI page shows who missed a deadline', async ({ page }) => {
 
   await page.getByRole('button', { name: 'Draft the home page copy' }).click();
   await expect(page.getByRole('dialog')).toBeVisible();
+});
+
+test('a new project does not offer your own name', async ({ page }) => {
+  await page.goto('/projects');
+  await page.getByRole('button', { name: 'New project' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('checkbox', { name: 'Team Mate' })).not.toBeChecked();
+  await expect(dialog.getByRole('checkbox', { name: 'Founder' })).toHaveCount(0);
 });
 
 test('the board scrolls inside the page and cards can be dragged', async ({ page, isMobile }) => {
