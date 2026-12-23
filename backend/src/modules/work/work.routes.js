@@ -8,15 +8,18 @@ import { schemas } from './work.validator.js';
 
 /** Projects, tasks and the dashboard. Everything here requires an access token. */
 export function workRoutes({ env, auth, work }) {
-  const { projects, tasks, dashboard, kpi, checkins } = work;
+  const { projects, tasks, dashboard, kpi, checkins, meetings } = work;
   const router = Router();
   const signedIn = authenticate(auth);
   const origin = requireOrigin(env.FRONTEND_URL);
 
-  router.use(['/projects', '/tasks', '/dashboard', '/kpi', '/checkins'], (req, res, next) => {
-    res.setHeader('Cache-Control', 'no-store');
-    next();
-  });
+  router.use(
+    ['/projects', '/tasks', '/dashboard', '/kpi', '/checkins', '/meetings', '/absences'],
+    (req, res, next) => {
+      res.setHeader('Cache-Control', 'no-store');
+      next();
+    },
+  );
 
   // Each handler returns what the response is named after.
   const respond = (key, handler, status) => async (req, res) => {
@@ -34,6 +37,24 @@ export function workRoutes({ env, auth, work }) {
   const write = (method, path, schema, key, handler, status) =>
     router[method](path, origin, signedIn, validate(schema), respond(key, handler, status));
 
+  read('/meetings', schemas.meetingHistory, null, (r) => meetings.history(r.query));
+  read('/meetings/overview', schemas.dashboard, null, () => meetings.overview());
+  write('post', '/meetings', schemas.heartbeat, 'meeting', (r) => meetings.start(r.userId), 201);
+  write('post', '/meetings/:id/end', schemas.endMeeting, 'meeting', (r) =>
+    meetings.end(r.userId, r.id, r.body),
+  );
+  write('patch', '/meetings/:id', schemas.updateMeeting, 'meeting', (r) =>
+    meetings.update(r.userId, r.id, r.body),
+  );
+  write('delete', '/meetings/:id', schemas.action, null, (r) =>
+    meetings.remove(r.userId, r.id, r.meta),
+  );
+  write('post', '/absences', schemas.saveAbsence, null, (r) =>
+    meetings.saveAbsence(r.userId, r.body),
+  );
+  write('delete', '/absences/:id', schemas.action, null, (r) =>
+    meetings.removeAbsence(r.userId, r.id),
+  );
   read('/checkins', schemas.checkins, null, (r) => checkins.report(r.query));
   write('post', '/checkins/heartbeat', schemas.heartbeat, null, (r) =>
     checkins.heartbeat(r.userId),

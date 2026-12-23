@@ -48,6 +48,8 @@ const taskFields = {
   assigneeIds: ids,
 };
 
+const attendance = { attendeeIds: ids, notes: text(5_000).trim().default('') };
+
 // Updates carry only what changes, so they must not apply any defaults.
 const patch = (fields) =>
   z
@@ -139,6 +141,10 @@ export const schemas = {
       period: z.enum(['month', 'last_month', 'last_90_days', 'all']).default('month'),
     }),
   },
+  meetingHistory: { query: z.strictObject(paging) },
+  endMeeting: { params: byId, body: z.strictObject(attendance) },
+  updateMeeting: { params: byId, body: z.strictObject(attendance) },
+  saveAbsence: { body: z.strictObject({ day: z.iso.date(), reason: line }) },
   checkins: {
     query: z.strictObject({ period: z.enum(['today', 'week', 'month']).default('week') }),
   },

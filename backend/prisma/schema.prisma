@@ -47,6 +47,9 @@ model User {
   activities      Activity[]
   attachments     Attachment[]
   activityDays    UserActivityDay[]
+  startedMeetings Meeting[]         @relation("MeetingStarter")
+  attendance      MeetingAttendee[]
+  absenceNotices  AbsenceNotice[]
 
   @@map("users")
 }
@@ -318,4 +321,47 @@ model UserActivityDay {
   @@id([userId, day])
   @@index([day])
   @@map("user_activity_days")
+}
+
+/// A meeting is in progress until endedAt is set; only one can be at a time.
+model Meeting {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  startedAt   DateTime  @map("started_at") @db.Timestamptz(3)
+  endedAt     DateTime? @map("ended_at") @db.Timestamptz(3)
+  notes       String    @default("") @db.Text
+  startedById String    @map("started_by_id") @db.Uuid
+  startedBy   User      @relation("MeetingStarter", fields: [startedById], references: [id])
+
+  attendees MeetingAttendee[]
+
+  @@index([startedAt])
+  @@map("meetings")
+}
+
+/// Written when a meeting ends, one row for everyone then on the team.
+model MeetingAttendee {
+  meetingId String  @map("meeting_id") @db.Uuid
+  meeting   Meeting @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  userId    String  @map("user_id") @db.Uuid
+  user      User    @relation(fields: [userId], references: [id])
+  present   Boolean
+
+  @@id([meetingId, userId])
+  @@index([userId])
+  @@map("meeting_attendees")
+}
+
+/// "I cannot make it on this day", with the reason.
+model AbsenceNotice {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  day       DateTime @db.Date
+  reason    String   @db.VarChar(200)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([userId, day])
+  @@index([day])
+  @@map("absence_notices")
 }

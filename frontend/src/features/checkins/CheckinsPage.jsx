@@ -10,19 +10,13 @@ import { ErrorState } from '@/components/ui/ErrorState';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { Segmented } from '@/features/work/parts';
 import { cn } from '@/lib/cn';
-import { formatDateTime, formatDay, formatTime } from '@/lib/dates';
+import { formatDateTime, formatDay, formatDuration, formatTime } from '@/lib/dates';
 
 const PERIODS = [
   { value: 'today', label: 'Today', total: 'today' },
   { value: 'week', label: 'Last 7 days', total: 'in 7 days' },
   { value: 'month', label: 'Last 30 days', total: 'in 30 days' },
 ];
-
-export function formatDuration(seconds) {
-  const minutes = Math.floor(seconds / 60);
-  const hours = Math.floor(minutes / 60);
-  return hours ? `${hours}h ${minutes % 60}m` : `${minutes}m`;
-}
 
 const span = (day) => `${formatTime(day.firstSeenAt)} to ${formatTime(day.lastSeenAt)}`;
 

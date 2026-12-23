@@ -4,6 +4,7 @@ import { AccountPage } from '@/features/account/AccountPage';
 import { CheckinsPage } from '@/features/checkins/CheckinsPage';
 import { LoginPage } from '@/features/auth/LoginPage';
 import { KpiPage } from '@/features/kpi/KpiPage';
+import { MeetingsPage } from '@/features/meetings/MeetingsPage';
 import { ProjectPage } from '@/features/projects/ProjectPage';
 import { ProjectsPage } from '@/features/projects/ProjectsPage';
 import { MyTasksPage } from '@/features/tasks/MyTasksPage';
@@ -20,6 +21,7 @@ const appChildren = [
   { path: 'tasks', element: <MyTasksPage /> },
   { path: 'kpi', element: <KpiPage /> },
   { path: 'checkins', element: <CheckinsPage /> },
+  { path: 'meetings', element: <MeetingsPage /> },
   { path: 'team', element: <TeamPage /> },
   { path: 'account', element: <AccountPage /> },
 ];

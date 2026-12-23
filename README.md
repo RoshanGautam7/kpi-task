@@ -49,6 +49,11 @@ npm run dev:frontend   # app on http://localhost:5173 (second terminal)
 - The database stores instants in UTC, and the app shows every time and date in Nepal time (`Asia/Kathmandu`). The server's own timezone does not matter.
 - While the app is open and in use, it signals about once a minute. That gives each person's time in the app per day, first and last seen. It pauses after 5 minutes without input. Everyone on the team can see it.
 
+## Meetings
+
+- Meetings are recorded here, not held here. Anyone presses Start, then End, and ticks who attended. One meeting can be in progress at a time.
+- Anyone can say ahead of time that they will miss a day, with a reason. A reason added after the meeting is marked as such. Past notices cannot be removed.
+
 ## Accounts
 
 - Members add each other on the Team page and sign in with an email or username.

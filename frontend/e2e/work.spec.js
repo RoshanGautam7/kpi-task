@@ -65,6 +65,34 @@ async function stubWork(page) {
       'auth/refresh': { accessToken: 'test-access', user: me },
       'team/members': { items: [me, teammate, outsider] },
       'checkins/heartbeat': null,
+      'meetings/overview': {
+        ongoing: {
+          id: 'm2',
+          day: '2030-01-10',
+          startedAt: '2030-01-10T04:15:00.000Z',
+          startedBy: teammate,
+        },
+        upcoming: [{ id: 'n1', day: '2030-01-10', reason: 'At the doctor', person: teammate }],
+        summary: [me, teammate].map((person) => ({
+          person,
+          attended: 1,
+          missed: 0,
+          missedWithReason: 0,
+        })),
+      },
+      meetings: page1([
+        {
+          id: 'm1',
+          day: '2030-01-03',
+          startedAt: '2030-01-03T04:15:00.000Z',
+          endedAt: '2030-01-03T05:00:00.000Z',
+          notes: 'Planned the launch',
+          startedBy: me,
+          attended: [me],
+          missed: [{ person: teammate, reason: 'Travelling', toldAfterwards: false }],
+        },
+      ]),
+      absences: null,
       checkins: {
         period: 'today',
         from: '2030-01-10',
@@ -304,6 +332,30 @@ test.describe('on a device set to another timezone', () => {
     await expect(page.getByText(/Checked in 9:15.AM to 5:40.PM/)).toBeVisible();
     expect(await overflow(page)).toBeLessThanOrEqual(0);
   });
+});
+
+test('a meeting is ended by ticking who attended', async ({ page }) => {
+  await page.goto('/meetings');
+  await expect(page.getByText('Travelling')).toBeVisible();
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
+
+  await page.getByRole('button', { name: 'End meeting' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByText('Said they can’t make it: At the doctor')).toBeVisible();
+  await dialog.getByRole('checkbox', { name: 'Founder' }).check();
+
+  const ended = page.waitForRequest((request) => request.url().endsWith('/meetings/m2/end'));
+  await dialog.getByRole('button', { name: 'Save meeting' }).click();
+  expect((await ended).postDataJSON()).toEqual({ attendeeIds: ['me'], notes: '' });
+});
+
+test('someone can say they will miss a meeting', async ({ page }) => {
+  await page.goto('/meetings');
+  await page.getByLabel('Reason').fill('Family event');
+
+  const sent = page.waitForRequest((request) => request.url().endsWith('/absences'));
+  await page.getByRole('button', { name: 'Let the team know' }).click();
+  expect((await sent).postDataJSON()).toMatchObject({ reason: 'Family event' });
 });
 
 test('the board scrolls inside the page and cards can be dragged', async ({ page, isMobile }) => {

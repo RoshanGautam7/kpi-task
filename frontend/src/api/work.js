@@ -5,6 +5,15 @@ import { authDownload, authFetch } from './session';
 const get = (path, params) => authFetch(`${path}${query(params)}`);
 const send = (method, path, body = {}) => authFetch(path, { method, body });
 
+export const getMeetingOverview = () => get('/meetings/overview');
+export const listMeetings = (params) => get('/meetings', params);
+export const startMeeting = () => send('POST', '/meetings');
+export const endMeeting = (id, body) => send('POST', `/meetings/${id}/end`, body);
+export const updateMeeting = (id, body) => send('PATCH', `/meetings/${id}`, body);
+export const deleteMeeting = (id) => send('DELETE', `/meetings/${id}`);
+export const saveAbsence = (body) => send('POST', '/absences', body);
+export const removeAbsence = (id) => send('DELETE', `/absences/${id}`);
+
 export const getCheckins = (params) => get('/checkins', params);
 export const sendHeartbeat = () => send('POST', '/checkins/heartbeat');
 export const getKpi = (params) => get('/kpi', params);

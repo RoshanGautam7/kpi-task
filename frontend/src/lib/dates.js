@@ -23,6 +23,12 @@ export function formatDateTime(value) {
 export const formatTime = (value) =>
   new Date(value).toLocaleTimeString(undefined, { timeStyle: 'short', timeZone: TIME_ZONE });
 
+export function formatDuration(seconds) {
+  const minutes = Math.floor(seconds / 60);
+  const hours = Math.floor(minutes / 60);
+  return hours ? `${hours}h ${minutes % 60}m` : `${minutes}m`;
+}
+
 export function formatDay(day) {
   const [year, month, date] = day.split('-').map(Number);
   return new Date(year, month - 1, date).toLocaleDateString(undefined, {

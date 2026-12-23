@@ -9,6 +9,7 @@ import {
   RUN_DB,
   truncateAll,
 } from './helpers.js';
+import { createMeetingService } from '../../src/modules/work/meeting.service.js';
 import { createCheckinService } from '../../src/modules/work/checkin.service.js';
 
 const ORIGIN = 'http://localhost:5173';
@@ -614,6 +615,129 @@ describe.skipIf(!RUN_DB)('projects and tasks (integration)', () => {
       const report = await send('get', '/checkins?period=today');
       expect(report.body.data.people.find((row) => row.person.id === me).lastSeenAt).toBeTruthy();
       expect((await request(h.app).get('/api/v1/checkins')).status).toBe(401);
+    });
+  });
+
+  describe('meetings', () => {
+    let now;
+    let meetings;
+    beforeEach(() => {
+      // 10:00 in Nepal on 15 June.
+      now = new Date('2030-06-15T04:15:00Z');
+      meetings = createMeetingService({ db: h.db, clock: () => now });
+    });
+    const later = (minutes) => {
+      now = new Date(now.getTime() + minutes * 60_000);
+    };
+    const hold = async (attendeeIds) => {
+      const { id } = await meetings.start(me);
+      later(30);
+      return meetings.end(me, id, { attendeeIds, notes: 'Plan' });
+    };
+    const names = (people) => people.map((p) => p.username);
+    const history = async () => (await meetings.history({ page: 1, pageSize: 10 })).items;
+
+    it('records when it ran, who came, and why others did not', async () => {
+      await meetings.saveAbsence(other, { day: TODAY, reason: 'Doctor' });
+      await hold([me]);
+
+      const [meeting] = await history();
+      expect(meeting).toMatchObject({ day: TODAY, notes: 'Plan' });
+      expect(meeting.endedAt - meeting.startedAt).toBe(30 * 60_000);
+      expect(names(meeting.attended)).toEqual(['founder']);
+      expect(meeting.missed.map((m) => [m.person.username, m.reason, m.toldAfterwards])).toEqual([
+        ['mate', 'Doctor', false],
+        ['third', null, false],
+      ]);
+      const { summary, ongoing } = await meetings.overview();
+      expect(ongoing).toBeNull();
+      expect(summary.map((row) => [row.attended, row.missed, row.missedWithReason])).toEqual([
+        [1, 0, 0],
+        [0, 1, 1],
+        [0, 1, 0],
+      ]);
+    });
+
+    it('marks a reason given after the meeting', async () => {
+      await hold([me, other]);
+      later(60);
+      await meetings.saveAbsence(outsider, { day: TODAY, reason: 'Power cut' });
+
+      const [meeting] = await history();
+      expect(meeting.missed).toEqual([
+        expect.objectContaining({ reason: 'Power cut', toldAfterwards: true }),
+      ]);
+    });
+
+    it('allows one meeting at a time and ends it only once', async () => {
+      const results = await Promise.allSettled([meetings.start(me), meetings.start(other)]);
+      expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+      await expect(meetings.start(me)).rejects.toMatchObject({ code: 'MEETING_IN_PROGRESS' });
+
+      const { ongoing } = await meetings.overview();
+      await meetings.end(me, ongoing.id, { attendeeIds: [me], notes: '' });
+      await expect(
+        meetings.end(me, ongoing.id, { attendeeIds: [me], notes: '' }),
+      ).rejects.toMatchObject({ code: 'MEETING_ENDED' });
+      await expect(meetings.start(me)).resolves.toBeTruthy();
+    });
+
+    it('can be corrected and deleted', async () => {
+      const { id } = await hold([me]);
+      const fixed = await meetings.update(other, id, { attendeeIds: [me, other], notes: 'Edited' });
+      expect(names(fixed.attended)).toEqual(['founder', 'mate']);
+      expect(fixed.notes).toBe('Edited');
+      await expect(
+        meetings.update(me, id, { attendeeIds: [UNKNOWN], notes: '' }),
+      ).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
+
+      await meetings.remove(me, id, meta);
+      expect(await history()).toEqual([]);
+    });
+
+    it('does not mark someone absent from meetings before they joined', async () => {
+      await hold([me]);
+      await h.team.addMember(null, { ...third, username: 'late', email: 'late@team.test' }, meta);
+
+      const [meeting] = await history();
+      expect(names(meeting.missed.map((m) => m.person))).toEqual(['mate', 'third']);
+    });
+
+    it('lets people change only their own notice, and keeps past ones', async () => {
+      await meetings.saveAbsence(me, { day: TODAY, reason: 'First' });
+      await meetings.saveAbsence(me, { day: TODAY, reason: 'Second' });
+      const { upcoming } = await meetings.overview();
+      expect(upcoming.map((n) => n.reason)).toEqual(['Second']);
+      const [{ id }] = upcoming;
+
+      await expect(meetings.removeAbsence(other, id)).rejects.toMatchObject({
+        code: 'NOT_YOUR_NOTICE',
+      });
+      later(24 * 60);
+      await expect(meetings.removeAbsence(me, id)).rejects.toMatchObject({ code: 'PAST_NOTICE' });
+    });
+
+    it('works over HTTP for members only', async () => {
+      const { accessToken } = await h.signIn(founder);
+      const send = (method, path) => {
+        const agent = request(h.app);
+        return agent[method](`/api/v1${path}`)
+          .set('Origin', ORIGIN)
+          .set('Authorization', `Bearer ${accessToken}`);
+      };
+
+      const started = await send('post', '/meetings').send({});
+      expect(started.status).toBe(201);
+      const ended = await send('post', `/meetings/${started.body.data.meeting.id}/end`).send({
+        attendeeIds: [me],
+      });
+      expect(ended.status).toBe(200);
+      const notice = await send('post', '/absences').send({ day: '2030-07-01', reason: 'Away' });
+      expect(notice.status).toBe(200);
+      expect((await send('post', '/absences').send({ day: TODAY, reason: ' ' })).status).toBe(400);
+      expect((await send('get', '/meetings')).body.data.total).toBe(1);
+      expect((await send('get', '/meetings/overview')).status).toBe(200);
+      expect((await request(h.app).get('/api/v1/meetings')).status).toBe(401);
     });
   });
 

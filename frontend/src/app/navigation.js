@@ -1,4 +1,5 @@
 import {
+  CalendarCheck,
   Clock,
   FolderKanban,
   Gauge,
@@ -16,6 +17,7 @@ export const primaryNav = [
   { to: '/tasks', label: 'My Tasks', icon: ListChecks },
   { to: '/kpi', label: 'KPI', icon: Gauge },
   { to: '/checkins', label: 'Check-ins', icon: Clock },
+  { to: '/meetings', label: 'Meetings', icon: CalendarCheck },
   { to: '/team', label: 'Team', icon: Users },
 ];
 
