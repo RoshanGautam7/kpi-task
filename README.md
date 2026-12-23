@@ -54,6 +54,11 @@ npm run dev:frontend   # app on http://localhost:5173 (second terminal)
 - Meetings are recorded here, not held here. Anyone presses Start, then End, and ticks who attended. One meeting can be in progress at a time.
 - Anyone can say ahead of time that they will miss a day, with a reason. A reason added after the meeting is marked as such. Past notices cannot be removed.
 
+## Deadlines
+
+- A deadline moves later only through Extend deadline, which needs a reason. The old date, new date, reason and who did it stay on the task or project.
+- The new date is the deadline, including for the KPI. Finished tasks and completed projects cannot be extended.
+
 ## Accounts
 
 - Members add each other on the Team page and sign in with an email or username.

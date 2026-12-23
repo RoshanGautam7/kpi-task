@@ -741,6 +741,77 @@ describe.skipIf(!RUN_DB)('projects and tasks (integration)', () => {
     });
   });
 
+  describe('deadlines', () => {
+    const refused = { errors: [expect.objectContaining({ field: 'body.dueDate' })] };
+
+    it('extends a task deadline and keeps the reason', async () => {
+      const { id } = await task({ dueDate: '2030-06-10' }, me);
+      const first = { dueDate: '2030-06-20', note: 'Waiting on the client' };
+      await h.work.tasks.extend(me, id, first);
+      const after = await h.work.tasks.extend(me, id, { dueDate: '2030-06-25', note: 'Again' });
+
+      expect(after.dueDate).toBe('2030-06-25');
+      expect(after.extensionCount).toBe(2);
+      expect(after.extensions.map((e) => [e.from, e.to, e.note, e.by.username])).toEqual([
+        ['2030-06-20', '2030-06-25', 'Again', 'founder'],
+        ['2030-06-10', '2030-06-20', 'Waiting on the client', 'founder'],
+      ]);
+    });
+
+    it('will not move a task deadline later without a reason', async () => {
+      const { id } = await task({ dueDate: '2030-06-10' }, me);
+      for (const dueDate of ['2030-06-11', null]) {
+        await expect(h.work.tasks.update(me, id, { dueDate })).rejects.toMatchObject(refused);
+      }
+      const earlier = await h.work.tasks.update(me, id, { dueDate: '2030-06-05' });
+      expect(earlier.dueDate).toBe('2030-06-05');
+      await expect(
+        h.work.tasks.extend(me, id, { dueDate: '2030-06-05', note: 'Same' }),
+      ).rejects.toMatchObject(refused);
+    });
+
+    it('cannot extend a finished task or one with no deadline', async () => {
+      const done = await task({ dueDate: '2030-06-10', status: 'COMPLETED' }, me);
+      const open = await task({}, me);
+      const change = { dueDate: '2030-07-01', note: 'Late' };
+      await expect(h.work.tasks.extend(me, done.id, change)).rejects.toMatchObject({
+        code: 'TASK_CLOSED',
+      });
+      await expect(h.work.tasks.extend(me, open.id, change)).rejects.toMatchObject(refused);
+    });
+
+    it('does the same for a project', async () => {
+      const { id } = await project({ dueDate: '2030-06-10' }, me);
+      await expect(h.work.projects.update(me, id, { dueDate: '2030-08-01' })).rejects.toMatchObject(
+        refused,
+      );
+
+      const after = await h.work.projects.extend(other, id, {
+        dueDate: '2030-07-01',
+        note: 'Scope grew',
+      });
+      expect(after.dueDate).toBe('2030-07-01');
+      expect((await h.work.projects.get(id)).extensions).toEqual([
+        expect.objectContaining({ from: '2030-06-10', to: '2030-07-01', note: 'Scope grew' }),
+      ]);
+    });
+
+    it('needs a note over HTTP', async () => {
+      const { id } = await task({ dueDate: '2030-06-10' }, me);
+      const { accessToken } = await h.signIn(founder);
+      const send = (body) =>
+        request(h.app)
+          .post(`/api/v1/tasks/${id}/extend`)
+          .set('Origin', ORIGIN)
+          .set('Authorization', `Bearer ${accessToken}`)
+          .send(body);
+
+      expect((await send({ dueDate: '2030-06-20', note: '  ' })).status).toBe(400);
+      expect((await send({ dueDate: '2030-06-20' })).status).toBe(400);
+      expect((await send({ dueDate: '2030-06-20', note: 'Client asked' })).status).toBe(200);
+    });
+  });
+
   describe('HTTP wiring', () => {
     let token;
     const call = (method, path) => {

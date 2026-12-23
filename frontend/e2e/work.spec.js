@@ -53,6 +53,16 @@ const project = {
   archived: false,
   members: [me, teammate],
   deletable: true,
+  extensions: [
+    {
+      id: 'x1',
+      from: '2030-01-20',
+      to: '2030-02-01',
+      note: 'The client added a booking page',
+      by: me,
+      createdAt: '2030-01-05T10:00:00.000Z',
+    },
+  ],
   progress: { total: 2, completed: 0, percent: 0 },
 };
 const page1 = (items) => ({ items, page: 1, pageSize: 20, total: items.length });
@@ -178,6 +188,7 @@ async function stubWork(page) {
         task: {
           ...tasks[0],
           checklistItems: [],
+          extensions: [],
           comments: [],
           activity: [],
           attachments: [
@@ -356,6 +367,32 @@ test('someone can say they will miss a meeting', async ({ page }) => {
   const sent = page.waitForRequest((request) => request.url().endsWith('/absences'));
   await page.getByRole('button', { name: 'Let the team know' }).click();
   expect((await sent).postDataJSON()).toMatchObject({ reason: 'Family event' });
+});
+
+test('extending a task deadline asks why', async ({ page }) => {
+  await page.goto('/tasks?task=t1');
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: 'Extend deadline' }).click();
+  await dialog.getByLabel('New deadline').fill('2030-01-20');
+  await expect(dialog.getByRole('button', { name: 'Extend', exact: true })).toBeDisabled();
+  await dialog.getByLabel('Why is it being extended?').fill('Waiting on photos');
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
+
+  const sent = page.waitForRequest((request) => request.url().endsWith('/tasks/t1/extend'));
+  await dialog.getByRole('button', { name: 'Extend', exact: true }).click();
+  expect((await sent).postDataJSON()).toEqual({
+    dueDate: '2030-01-20',
+    note: 'Waiting on photos',
+  });
+});
+
+test('a project shows why its deadline moved', async ({ page }) => {
+  await page.goto('/projects/p1');
+  await expect(page.getByRole('list', { name: 'Deadline changes' })).toContainText(
+    'The client added a booking page',
+  );
+  await expect(page.getByRole('button', { name: 'Extend deadline' })).toBeVisible();
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
 });
 
 test('the board scrolls inside the page and cards can be dragged', async ({ page, isMobile }) => {

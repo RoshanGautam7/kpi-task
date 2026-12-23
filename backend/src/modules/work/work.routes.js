@@ -89,6 +89,10 @@ export function workRoutes({ env, auth, work }) {
     projects.remove(r.userId, r.id, r.meta),
   );
 
+  write('post', '/projects/:id/extend', schemas.extendDeadline, 'project', (r) =>
+    projects.extend(r.userId, r.id, r.body),
+  );
+
   read('/tasks', schemas.listTasks, null, (r) => tasks.list(r.userId, r.query));
   write('post', '/tasks', schemas.createTask, 'task', (r) => tasks.create(r.userId, r.body), 201);
   read('/tasks/:id', schemas.id, 'task', (r) => tasks.get(r.userId, r.id));
@@ -98,6 +102,9 @@ export function workRoutes({ env, auth, work }) {
   write('post', '/tasks/:id/archive', schemas.action, 'task', (r) => tasks.archive(r.userId, r.id));
   write('post', '/tasks/:id/restore', schemas.action, 'task', (r) => tasks.restore(r.userId, r.id));
 
+  write('post', '/tasks/:id/extend', schemas.extendDeadline, 'task', (r) =>
+    tasks.extend(r.userId, r.id, r.body),
+  );
   write('delete', '/tasks/:id', schemas.action, null, (r) => tasks.remove(r.userId, r.id, r.meta));
 
   // The sign-in check runs before the file is read into memory.

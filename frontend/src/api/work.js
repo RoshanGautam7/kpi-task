@@ -28,6 +28,9 @@ export const setProjectArchived = async (id, archived) =>
   (await send('POST', `/projects/${id}/${archived ? 'archive' : 'restore'}`)).project;
 export const projectActivity = (id, params) => get(`/projects/${id}/activity`, params);
 
+export const extendProject = async (id, body) =>
+  (await send('POST', `/projects/${id}/extend`, body)).project;
+
 export const deleteProject = (id) => send('DELETE', `/projects/${id}`);
 
 export const listTasks = (params) => get('/tasks', params);
@@ -36,6 +39,9 @@ export const createTask = async (body) => (await send('POST', '/tasks', body)).t
 export const updateTask = async (id, body) => (await send('PATCH', `/tasks/${id}`, body)).task;
 export const setTaskArchived = async (id, archived) =>
   (await send('POST', `/tasks/${id}/${archived ? 'archive' : 'restore'}`)).task;
+
+export const extendTask = async (id, body) =>
+  (await send('POST', `/tasks/${id}/extend`, body)).task;
 
 export const deleteTask = (id) => send('DELETE', `/tasks/${id}`);
 

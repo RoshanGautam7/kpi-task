@@ -2,6 +2,7 @@
 // as missing, so its existence is not revealed.
 import { localDay, toDate, toDay } from '../../lib/dates.js';
 import { inspectFile } from '../../lib/files.js';
+import { checkEditedDueDate, checkExtension } from './deadlines.js';
 import { AppError, ForbiddenError, NotFoundError, ValidationError } from '../../lib/errors.js';
 import { workRepository as repo } from './work.repository.js';
 import {
@@ -12,6 +13,7 @@ import {
   personView,
   taskView,
   visibleTo,
+  extensionViews,
 } from './work.views.js';
 
 const HISTORY_LIMIT = 50;
@@ -74,6 +76,7 @@ export function createTaskService({ db, clock = () => new Date() }) {
     return {
       ...taskView(task),
       checklistItems: task.checklist,
+      extensions: await extensionViews(tx, { taskId: task.id, action: 'task.deadline_extended' }),
       attachments: (await repo.listAttachments(tx, task.id)).map((file) => ({
         id: file.id,
         name: file.name,
@@ -238,6 +241,7 @@ export function createTaskService({ db, clock = () => new Date() }) {
         const { task, project } = await lockForWrite(tx, userId, id);
         const history = { actorId: userId, projectId: task.projectId, taskId: id };
         const changes = { ...data };
+        checkEditedDueDate(task.dueDate, dueDate);
         if (dueDate !== undefined) changes.dueDate = toDate(dueDate);
 
         if (status && status !== task.status) {
@@ -344,6 +348,23 @@ export function createTaskService({ db, clock = () => new Date() }) {
           taskId: id,
           action: 'task.file_removed',
           detail: { name: file.name },
+        });
+      }),
+
+    /** Moves the deadline later and keeps the old date, the new one and the reason. */
+    extend: (userId, id, { dueDate, note }) =>
+      onTask(userId, id, async (tx, task) => {
+        if (CLOSED.includes(task.status)) {
+          throw new AppError(409, 'TASK_CLOSED', 'Reopen the task before extending its deadline');
+        }
+        checkExtension(task.dueDate, dueDate);
+        await repo.updateTask(tx, id, { dueDate: toDate(dueDate) });
+        await repo.record(tx, {
+          actorId: userId,
+          projectId: task.projectId,
+          taskId: id,
+          action: 'task.deadline_extended',
+          detail: { from: toDay(task.dueDate), to: dueDate, note },
         });
       }),
 

@@ -141,6 +141,10 @@ export const schemas = {
       period: z.enum(['month', 'last_month', 'last_90_days', 'all']).default('month'),
     }),
   },
+  extendDeadline: {
+    params: byId,
+    body: z.strictObject({ dueDate: z.iso.date(), note: text(500).trim().min(1) }),
+  },
   meetingHistory: { query: z.strictObject(paging) },
   endMeeting: { params: byId, body: z.strictObject(attendance) },
   updateMeeting: { params: byId, body: z.strictObject(attendance) },

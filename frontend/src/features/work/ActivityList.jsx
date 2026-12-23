@@ -1,6 +1,6 @@
 import { Link } from 'react-router';
 import { Avatar } from '@/components/ui/Avatar';
-import { formatDateTime } from '@/lib/dates';
+import { formatDateTime, formatDay } from '@/lib/dates';
 import { find, TASK_STATUSES } from './constants';
 
 const status = (value) => find(TASK_STATUSES, value)?.label ?? value;
@@ -38,6 +38,13 @@ function describe({ action, detail }, subject) {
       );
     case 'task.commented':
       return <>commented on {subject}</>;
+    case 'task.deadline_extended':
+    case 'project.deadline_extended':
+      return (
+        <>
+          extended the deadline of {subject} to {formatDay(detail.to)}: {detail.note}
+        </>
+      );
     case 'task.updated':
     case 'project.updated':
       return <>edited {subject}</>;

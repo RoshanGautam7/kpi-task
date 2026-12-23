@@ -12,8 +12,9 @@ import { Skeleton } from '@/components/ui/Skeleton';
 import { Textarea } from '@/components/ui/Textarea';
 import { formatDateTime } from '@/lib/dates';
 import { ActivityList } from '@/features/work/ActivityList';
-import { PRIORITIES, TASK_STATUSES } from '@/features/work/constants';
+import { isClosed, PRIORITIES, TASK_STATUSES } from '@/features/work/constants';
 import { ConfirmDelete } from '@/features/work/ConfirmDelete';
+import { DeadlineHistory, ExtendDeadline } from '@/features/work/Deadlines';
 import { useProject, useWorkMutation } from '@/features/work/hooks';
 import { MemberPicker } from '@/features/work/MemberPicker';
 import { TaskFiles } from './TaskFiles';
@@ -100,12 +101,30 @@ function TaskDetail({ task, onDeleted }) {
             label="Due date"
             type="date"
             defaultValue={task.dueDate ?? ''}
+            // Later dates go through "Extend deadline", which records the reason.
+            max={task.dueDate ?? undefined}
             onBlur={(event) => {
-              const dueDate = event.target.value || null;
-              if (dueDate !== task.dueDate) patch({ dueDate });
+              const input = event.target;
+              const dueDate = input.value || null;
+              if (dueDate === task.dueDate) return;
+              save.mutate((id) => api.updateTask(id, { dueDate }), {
+                onError: () => {
+                  input.value = task.dueDate ?? '';
+                },
+              });
             }}
           />
         </div>
+        {task.dueDate && !isClosed(task) && !frozen && (
+          <ExtendDeadline
+            current={task.dueDate}
+            saving={save.isPending}
+            onExtend={(body, done) =>
+              save.mutate((id) => api.extendTask(id, body), { onSuccess: done })
+            }
+          />
+        )}
+        {task.extensions.length > 0 && <DeadlineHistory extensions={task.extensions} />}
         <Textarea
           label="Description"
           rows={4}

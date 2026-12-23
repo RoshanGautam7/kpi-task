@@ -8,7 +8,12 @@ const projectInclude = { members: { include: { user: person }, orderBy: { addedA
 
 const taskInclude = {
   project: { select: { id: true, name: true, archivedAt: true } },
-  _count: { select: { attachments: true } },
+  _count: {
+    select: {
+      attachments: true,
+      activities: { where: { action: 'task.deadline_extended' } },
+    },
+  },
   createdBy: person,
   assignees: { include: { user: person }, orderBy: { assignedAt: 'asc' } },
   checklist: { select: { id: true, title: true, done: true }, orderBy: { createdAt: 'asc' } },

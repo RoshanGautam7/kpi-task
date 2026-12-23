@@ -43,6 +43,7 @@ export function TaskList({ tasks, onOpen, showProject = true }) {
               <span className="tabular-nums">#{task.number}</span>
               {showProject && <span>{task.project?.name ?? 'Personal'}</span>}
               <DueDate day={task.dueDate} closed={isClosed(task)} />
+              {task.extensionCount > 0 && <span className="text-warning">Extended</span>}
               {task.checklist.total > 0 && (
                 <span className="inline-flex items-center gap-1">
                   <ListChecks className="size-3.5" aria-hidden="true" />

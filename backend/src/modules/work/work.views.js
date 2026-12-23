@@ -20,6 +20,19 @@ export const mineOf = (userId) => ({
 
 export const inLiveProject = { OR: [{ projectId: null }, { project: { archivedAt: null } }] };
 
+/** The reasons a deadline moved, newest first. */
+export async function extensionViews(tx, where) {
+  const entries = await repo.listActivity(tx, { where });
+  return entries.map((entry) => ({
+    id: entry.id,
+    from: entry.detail.from,
+    to: entry.detail.to,
+    note: entry.detail.note,
+    by: personView(entry.actor),
+    createdAt: entry.createdAt,
+  }));
+}
+
 export const personView = (user) => ({
   id: user.id,
   fullName: user.fullName,
@@ -94,6 +107,7 @@ export const taskView = (task) => ({
   createdBy: personView(task.createdBy),
   assignees: task.assignees.map((assignee) => personView(assignee.user)),
   attachmentCount: task._count.attachments,
+  extensionCount: task._count.activities,
   checklist: {
     total: task.checklist.length,
     done: task.checklist.filter((item) => item.done).length,

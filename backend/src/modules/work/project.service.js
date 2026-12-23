@@ -2,8 +2,9 @@
 // records who is working on it.
 import { toDate, toDay } from '../../lib/dates.js';
 import { AppError, NotFoundError, ValidationError } from '../../lib/errors.js';
+import { checkEditedDueDate, checkExtension } from './deadlines.js';
 import { workRepository as repo } from './work.repository.js';
-import { activityViews, openTask, projectViews } from './work.views.js';
+import { activityViews, extensionViews, openTask, projectViews } from './work.views.js';
 
 const ORDER = {
   updated: [{ updatedAt: 'desc' }],
@@ -36,7 +37,14 @@ export function createProjectService({ db, clock = () => new Date() }) {
     return project;
   }
 
-  const view = async (tx, id) => (await projectViews(tx, [await repo.findProject(tx, id)]))[0];
+  /** One project in full; the lists leave out its deadline history. */
+  async function view(tx, id) {
+    const project = await repo.findProject(tx, id);
+    if (!project) throw new NotFoundError('Project not found');
+    const [shown] = await projectViews(tx, [project]);
+    const where = { projectId: id, action: 'project.deadline_extended' };
+    return { ...shown, extensions: await extensionViews(tx, where) };
+  }
 
   async function setArchived(actorId, id, archived) {
     return db.transaction(async (tx) => {
@@ -73,11 +81,7 @@ export function createProjectService({ db, clock = () => new Date() }) {
     },
 
     get(id) {
-      return db.transaction(async (tx) => {
-        const project = await repo.findProject(tx, id);
-        if (!project) throw new NotFoundError('Project not found');
-        return (await projectViews(tx, [project]))[0];
-      });
+      return db.transaction((tx) => view(tx, id));
     },
 
     create(actorId, { memberIds, startDate, dueDate, ...data }) {
@@ -104,6 +108,8 @@ export function createProjectService({ db, clock = () => new Date() }) {
           startDate === undefined ? toDay(project.startDate) : startDate,
           dueDate === undefined ? toDay(project.dueDate) : dueDate,
         );
+
+        checkEditedDueDate(project.dueDate, dueDate);
 
         if (memberIds) {
           const current = project.members.map((member) => member.userId);
@@ -135,6 +141,27 @@ export function createProjectService({ db, clock = () => new Date() }) {
           updatedAt: clock(),
         });
         await repo.record(tx, { actorId, projectId: id, action: 'project.updated' });
+        return view(tx, id);
+      });
+    },
+
+    extend(actorId, id, { dueDate, note }) {
+      return db.transaction(async (tx) => {
+        const project = await lockExisting(tx, id);
+        if (project.archivedAt) {
+          throw new AppError(409, 'PROJECT_ARCHIVED', 'Restore the project before changing it');
+        }
+        if (project.status === 'COMPLETED') {
+          throw new AppError(409, 'PROJECT_CLOSED', 'This project is already completed');
+        }
+        checkExtension(project.dueDate, dueDate);
+        await repo.updateProject(tx, id, { dueDate: toDate(dueDate), updatedAt: clock() });
+        await repo.record(tx, {
+          actorId,
+          projectId: id,
+          action: 'project.deadline_extended',
+          detail: { from: toDay(project.dueDate), to: dueDate, note },
+        });
         return view(tx, id);
       });
     },

@@ -73,7 +73,13 @@ function ProjectForm({ project, onDone, onCreated }) {
         <Select label="Status" options={PROJECT_STATUSES} {...register('status')} />
         <Select label="Priority" options={PRIORITIES} {...register('priority')} />
         <Input label="Start date" type="date" {...register('startDate')} />
-        <Input label="Due date" type="date" {...register('dueDate')} />
+        <Input
+          label="Due date"
+          type="date"
+          max={project?.dueDate ?? undefined}
+          hint={project?.dueDate ? 'To move it later, use Extend deadline.' : undefined}
+          {...register('dueDate')}
+        />
       </div>
       <MemberPicker
         label="Members"

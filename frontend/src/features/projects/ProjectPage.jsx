@@ -1,7 +1,13 @@
 import { useState } from 'react';
 import { Archive, ArchiveRestore, ArrowLeft, ListChecks, Pencil, Plus, Trash2 } from 'lucide-react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { deleteProject, listTasks, projectActivity, setProjectArchived } from '@/api/work';
+import {
+  deleteProject,
+  extendProject,
+  listTasks,
+  projectActivity,
+  setProjectArchived,
+} from '@/api/work';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { AvatarGroup } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
@@ -16,6 +22,7 @@ import { TaskCreateModal } from '@/features/tasks/TaskCreateModal';
 import { TaskDrawer } from '@/features/tasks/TaskDrawer';
 import { TaskList } from '@/features/tasks/TaskList';
 import { ActivityList } from '@/features/work/ActivityList';
+import { DeadlineHistory, ExtendDeadline } from '@/features/work/Deadlines';
 import { isClosed, PRIORITIES, PROJECT_STATUSES } from '@/features/work/constants';
 import { usePaged, useProject, useTaskPanel, useWorkMutation } from '@/features/work/hooks';
 import { DueDate, LoadMore, OptionBadge, Progress, Segmented } from '@/features/work/parts';
@@ -119,6 +126,33 @@ function Tasks({ project, view, onOpen }) {
       )}
       <LoadMore list={tasks} />
     </>
+  );
+}
+
+/** Extending the project's deadline, and why it has moved before. */
+function Deadline({ project }) {
+  const extend = useWorkMutation((body) => extendProject(project.id, body), {
+    failed: 'Could not extend the deadline',
+  });
+  const canExtend = project.dueDate && !project.archived && project.status !== 'COMPLETED';
+  if (!canExtend && !project.extensions.length) return null;
+
+  return (
+    <div className="mb-4 grid grid-cols-1 gap-3">
+      {canExtend && (
+        <ExtendDeadline
+          current={project.dueDate}
+          saving={extend.isPending}
+          onExtend={(body, done) => extend.mutate(body, { onSuccess: done })}
+        />
+      )}
+      {project.extensions.length > 0 && (
+        <Card className="grid gap-3">
+          <h2 className="text-base font-semibold">Deadline changes</h2>
+          <DeadlineHistory extensions={project.extensions} />
+        </Card>
+      )}
+    </div>
   );
 }
 
@@ -228,6 +262,7 @@ export function ProjectPage() {
         </div>
         <Progress progress={data.progress} label="Project progress" />
       </Card>
+      <Deadline project={data} />
 
       <div className="mb-3 flex">
         <Segmented label="View" options={VIEWS} value={view} onChange={setView} />
