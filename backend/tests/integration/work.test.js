@@ -9,6 +9,7 @@ import {
   RUN_DB,
   truncateAll,
 } from './helpers.js';
+import { createCheckinService } from '../../src/modules/work/checkin.service.js';
 
 const ORIGIN = 'http://localhost:5173';
 const UNKNOWN = '00000000-0000-0000-0000-000000000000';
@@ -454,13 +455,13 @@ describe.skipIf(!RUN_DB)('projects and tasks (integration)', () => {
       ]);
       return created;
     };
-    const report = (query) => h.work.kpi.report({ today: TODAY, zone: 'UTC', ...query });
+    const report = (query) => h.work.kpi.report({ today: TODAY, ...query });
     const of = async (userId, query) =>
       (await report(query)).people.find((row) => row.person.id === userId);
 
     it('separates on time, late, overdue and not yet due', async () => {
       await done('early', '2030-06-10', '2030-06-08T10:00:00Z');
-      await done('on the day', '2030-06-10', '2030-06-10T23:00:00Z');
+      await done('on the day', '2030-06-10', '2030-06-10T17:00:00Z');
       await done('late', '2030-06-10', '2030-06-13T10:00:00Z');
       await due('overdue', '2030-06-14');
       await due('due today', TODAY);
@@ -484,12 +485,12 @@ describe.skipIf(!RUN_DB)('projects and tasks (integration)', () => {
       expect((await report()).team.onTime).toBe(1);
     });
 
-    it('judges the completion day in the team’s timezone', async () => {
-      // 20:00 UTC on the 10th is already the 11th in Kathmandu.
-      await done('evening', '2030-06-10', '2030-06-10T20:00:00Z');
+    it('judges the completion day in Nepal time', async () => {
+      // 18:00 UTC on the 10th is 23:45 in Nepal; 19:00 is already the 11th.
+      await done('before midnight', '2030-06-10', '2030-06-10T18:00:00Z');
+      await done('after midnight', '2030-06-10', '2030-06-10T19:00:00Z');
 
-      expect(await of(me)).toMatchObject({ onTime: 1, late: 0 });
-      expect(await of(me, { zone: 'Asia/Kathmandu' })).toMatchObject({ onTime: 0, late: 1 });
+      expect(await of(me)).toMatchObject({ onTime: 1, late: 1 });
     });
 
     it('picks tasks by their due date within the period', async () => {
@@ -536,6 +537,86 @@ describe.skipIf(!RUN_DB)('projects and tasks (integration)', () => {
     });
   });
 
+  describe('check-ins', () => {
+    let now;
+    let checkins;
+    beforeEach(() => {
+      // 09:00 in Nepal on 15 June.
+      now = new Date('2030-06-15T03:15:00Z');
+      checkins = createCheckinService({ db: h.db, clock: () => now });
+    });
+    const after = async (seconds, userId = me) => {
+      now = new Date(now.getTime() + seconds * 1000);
+      await checkins.heartbeat(userId);
+    };
+    const of = async (userId, period) =>
+      (await checkins.report({ period })).people.find((row) => row.person.id === userId);
+
+    it('adds up time between signals and skips breaks', async () => {
+      await after(0);
+      await after(60);
+      await after(60);
+      await after(3600); // away for an hour
+      await after(60);
+
+      const mine = await of(me, 'today');
+      expect(mine.activeSeconds).toBe(180);
+      expect(mine.days).toEqual([
+        {
+          day: '2030-06-15',
+          firstSeenAt: new Date('2030-06-15T03:15:00Z'),
+          lastSeenAt: now,
+          activeSeconds: 180,
+        },
+      ]);
+      expect(mine).toMatchObject({ lastSeenAt: now, online: true });
+      expect(await of(other, 'today')).toMatchObject({
+        activeSeconds: 0,
+        lastSeenAt: null,
+        online: false,
+      });
+      now = new Date(now.getTime() + 600_000);
+      expect((await of(me, 'today')).online).toBe(false);
+    });
+
+    it('does not count a second tab twice', async () => {
+      await after(0);
+      await after(60);
+      await Promise.all([checkins.heartbeat(me), checkins.heartbeat(me)]);
+
+      expect((await of(me, 'today')).activeSeconds).toBe(60);
+    });
+
+    it('starts a new day at midnight in Nepal and keeps the earlier one', async () => {
+      now = new Date('2030-06-15T18:14:00Z'); // 23:59 in Nepal
+      await after(0);
+      await after(60);
+      await after(60);
+
+      expect(await of(me, 'today')).toMatchObject({ activeSeconds: 60 });
+      expect((await of(me, 'week')).days.map((day) => day.day)).toEqual([
+        '2030-06-16',
+        '2030-06-15',
+      ]);
+    });
+
+    it('is recorded and read over HTTP by members only', async () => {
+      const { accessToken } = await h.signIn(founder);
+      const send = (method, path) => {
+        const agent = request(h.app);
+        return agent[method](`/api/v1${path}`)
+          .set('Origin', ORIGIN)
+          .set('Authorization', `Bearer ${accessToken}`);
+      };
+
+      expect((await send('post', '/checkins/heartbeat').send({})).status).toBe(200);
+      expect((await send('post', '/checkins/heartbeat').send({ seconds: 999 })).status).toBe(400);
+      const report = await send('get', '/checkins?period=today');
+      expect(report.body.data.people.find((row) => row.person.id === me).lastSeenAt).toBeTruthy();
+      expect((await request(h.app).get('/api/v1/checkins')).status).toBe(401);
+    });
+  });
+
   describe('HTTP wiring', () => {
     let token;
     const call = (method, path) => {
@@ -579,11 +660,10 @@ describe.skipIf(!RUN_DB)('projects and tasks (integration)', () => {
       }
     });
 
-    it('serves the KPI report and refuses an unknown timezone', async () => {
-      const good = await call('get', '/kpi?period=all&zone=Asia%2FKathmandu');
+    it('serves the KPI report to members only', async () => {
+      const good = await call('get', '/kpi?period=all');
       expect(good.status).toBe(200);
       expect(good.body.data).toMatchObject({ period: 'all', from: null, team: { rate: null } });
-      expect((await call('get', '/kpi?zone=Mars%2FBase')).status).toBe(400);
       expect((await request(h.app).get('/api/v1/kpi')).status).toBe(401);
     });
 

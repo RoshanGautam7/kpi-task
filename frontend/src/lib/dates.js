@@ -1,15 +1,33 @@
-// Calendar dates are 'YYYY-MM-DD' strings and are read in the viewer's own timezone.
-const pad = (value) => String(value).padStart(2, '0');
+// The team works in Nepal (+05:45), so every time and "today" is shown in Nepal
+// time, whatever the device is set to. Calendar dates are 'YYYY-MM-DD' strings.
+export const TIME_ZONE = 'Asia/Kathmandu';
 
-export function today(now = new Date()) {
-  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+const dayFormat = new Intl.DateTimeFormat('en-CA', {
+  timeZone: TIME_ZONE,
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
+
+export const today = (now = new Date()) => dayFormat.format(now);
+
+export function formatDateTime(value) {
+  if (!value) return '—';
+  return new Date(value).toLocaleString(undefined, {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+    timeZone: TIME_ZONE,
+  });
 }
+
+export const formatTime = (value) =>
+  new Date(value).toLocaleTimeString(undefined, { timeStyle: 'short', timeZone: TIME_ZONE });
 
 export function formatDay(day) {
   const [year, month, date] = day.split('-').map(Number);
   return new Date(year, month - 1, date).toLocaleDateString(undefined, {
     day: 'numeric',
     month: 'short',
-    ...(year !== new Date().getFullYear() && { year: 'numeric' }),
+    ...(year !== Number(today().slice(0, 4)) && { year: 'numeric' }),
   });
 }

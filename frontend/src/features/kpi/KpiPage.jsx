@@ -129,7 +129,7 @@ export function KpiPage() {
   const [params, setParams] = useSearchParams();
   const period = PERIODS.find((option) => option.value === params.get('period'))?.value ?? 'month';
   const { taskId, openTask, closeTask } = useTaskPanel();
-  const query = { period, today: today(), zone: Intl.DateTimeFormat().resolvedOptions().timeZone };
+  const query = { period, today: today() };
   const report = useQuery({ queryKey: ['kpi', query], queryFn: () => getKpi(query) });
   const { data } = report;
 

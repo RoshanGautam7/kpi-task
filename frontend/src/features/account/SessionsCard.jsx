@@ -9,7 +9,8 @@ import { Skeleton } from '@/components/ui/Skeleton';
 import { useToast } from '@/components/ui/Toast';
 import { useAuth } from '@/contexts/AuthContext';
 import { SettingsCard } from './SettingsCard';
-import { deviceLabel, formatDateTime } from './format';
+import { formatDateTime } from '@/lib/dates';
+import { deviceLabel } from './format';
 
 const KEY = ['account', 'sessions'];
 

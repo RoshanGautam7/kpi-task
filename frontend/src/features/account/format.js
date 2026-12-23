@@ -1,8 +1,3 @@
-export function formatDateTime(value) {
-  if (!value) return '—';
-  return new Date(value).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
-}
-
 /** A friendly label from a user-agent string; falls back gracefully. */
 export function deviceLabel(userAgent) {
   if (!userAgent) return 'Unknown device';

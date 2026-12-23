@@ -25,14 +25,6 @@ const line = text(200)
   .regex(/^[^\r\n\t]*$/, 'Must be a single line');
 const fileName = line.refine((value) => !/[/\\]/.test(value), 'Must be a file name, not a path');
 const day = z.iso.date().nullable();
-const isZone = (value) => {
-  try {
-    new Intl.DateTimeFormat('en-CA', { timeZone: value });
-    return true;
-  } catch {
-    return false;
-  }
-};
 const ids = z
   .array(z.guid())
   .max(100)
@@ -145,8 +137,12 @@ export const schemas = {
     query: z.strictObject({
       today,
       period: z.enum(['month', 'last_month', 'last_90_days', 'all']).default('month'),
-      zone: z.string().max(64).refine(isZone, 'Unknown timezone').default('UTC'),
     }),
   },
+  checkins: {
+    query: z.strictObject({ period: z.enum(['today', 'week', 'month']).default('week') }),
+  },
+  // Nothing is sent: the server uses its own clock and the signed-in user.
+  heartbeat: { body: z.strictObject({}) },
   dashboard: { query: z.strictObject({ today }) },
 };

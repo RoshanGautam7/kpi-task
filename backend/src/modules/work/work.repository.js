@@ -123,6 +123,33 @@ export const workRepository = {
       },
     }),
 
+  // --- Check-ins -------------------------------------------------------------
+  /** One statement, so signals from two tabs at once cannot count time twice. */
+  recordActivity: (tx, { userId, day, now, maxGapSeconds }) => tx.$executeRaw`
+    INSERT INTO user_activity_days AS d (user_id, day, first_seen_at, last_seen_at)
+    VALUES (${userId}::uuid, ${day}::date, ${now}, ${now})
+    ON CONFLICT (user_id, day) DO UPDATE SET
+      active_seconds = d.active_seconds + CASE
+        WHEN EXCLUDED.last_seen_at > d.last_seen_at
+          AND EXCLUDED.last_seen_at - d.last_seen_at <= make_interval(secs => ${maxGapSeconds}::int)
+        THEN round(extract(epoch FROM EXCLUDED.last_seen_at - d.last_seen_at))::int
+        ELSE 0
+      END,
+      last_seen_at = GREATEST(d.last_seen_at, EXCLUDED.last_seen_at)`,
+  listCheckinPeople: (tx) =>
+    tx.user.findMany({
+      where: { status: 'ACTIVE' },
+      orderBy: { fullName: 'asc' },
+      select: { ...person.select, lastLoginAt: true },
+    }),
+  listActivityDays: (tx, from, to) =>
+    tx.userActivityDay.findMany({
+      where: { day: { gte: from, lte: to } },
+      orderBy: { day: 'desc' },
+    }),
+  lastSeenByUser: (tx) =>
+    tx.userActivityDay.groupBy({ by: ['userId'], _max: { lastSeenAt: true } }),
+
   // --- History ---------------------------------------------------------------
   record: (tx, data) => tx.activity.create({ data }),
   listActivity: (tx, { where, skip = 0, take }) =>

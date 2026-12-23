@@ -1,6 +1,6 @@
 // Whether project tasks were finished by their due date, per person. Personal
 // tasks are private, so they are left out and everyone sees the same figures.
-import { addDays, toDate, toDay } from '../../lib/dates.js';
+import { addDays, localDay, toDate, toDay } from '../../lib/dates.js';
 import { workRepository as repo } from './work.repository.js';
 import { personView } from './work.views.js';
 
@@ -28,10 +28,7 @@ const withRate = (tally) => {
 
 export function createKpiService({ db, clock = () => new Date() }) {
   return {
-    report({ period = 'month', zone = 'UTC', today } = {}) {
-      // The day a task was finished depends on where the team is.
-      const format = new Intl.DateTimeFormat('en-CA', { timeZone: zone, dateStyle: 'short' });
-      const localDay = (instant) => format.format(instant);
+    report({ period = 'month', today } = {}) {
       const day = today ?? localDay(clock());
       const range = rangeOf(period, day);
       const within = (value) => !range || (value >= range.from && value <= range.to);

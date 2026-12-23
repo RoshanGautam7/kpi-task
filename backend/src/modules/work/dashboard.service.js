@@ -1,6 +1,6 @@
 // Counts and lists for the landing page. Every figure is a plain count of tasks;
 // nothing is scored or ranked.
-import { addDays, toDate, toDay } from '../../lib/dates.js';
+import { addDays, localDay, toDate } from '../../lib/dates.js';
 import { workRepository as repo } from './work.repository.js';
 import {
   activityViews,
@@ -19,7 +19,7 @@ const LIST = 6;
 
 export function createDashboardService({ db, clock = () => new Date() }) {
   return {
-    summary(userId, { today = toDay(clock()) } = {}) {
+    summary(userId, { today = localDay(clock()) } = {}) {
       const since = clock();
       since.setUTCDate(since.getUTCDate() - COMPLETED_WINDOW_DAYS);
       const mine = [mineOf(userId), inLiveProject];

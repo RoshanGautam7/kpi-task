@@ -1,4 +1,12 @@
-import { FolderKanban, Gauge, LayoutDashboard, ListChecks, Palette, Users } from 'lucide-react';
+import {
+  Clock,
+  FolderKanban,
+  Gauge,
+  LayoutDashboard,
+  ListChecks,
+  Palette,
+  Users,
+} from 'lucide-react';
 
 // A single source of truth for the primary navigation. New sections are added
 // here as their features are built, so the sidebar and mobile menu stay in step.
@@ -7,6 +15,7 @@ export const primaryNav = [
   { to: '/projects', label: 'Projects', icon: FolderKanban },
   { to: '/tasks', label: 'My Tasks', icon: ListChecks },
   { to: '/kpi', label: 'KPI', icon: Gauge },
+  { to: '/checkins', label: 'Check-ins', icon: Clock },
   { to: '/team', label: 'Team', icon: Users },
 ];
 

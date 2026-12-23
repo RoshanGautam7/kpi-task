@@ -1,6 +1,6 @@
 // Tasks, their checklists and comments. A task the user may not see is reported
 // as missing, so its existence is not revealed.
-import { toDate, toDay } from '../../lib/dates.js';
+import { localDay, toDate, toDay } from '../../lib/dates.js';
 import { inspectFile } from '../../lib/files.js';
 import { AppError, ForbiddenError, NotFoundError, ValidationError } from '../../lib/errors.js';
 import { workRepository as repo } from './work.repository.js';
@@ -45,7 +45,7 @@ function searchFilter(search) {
 }
 
 export function createTaskService({ db, clock = () => new Date() }) {
-  const today = () => toDay(clock());
+  const today = () => localDay(clock());
 
   async function findVisible(tx, userId, id) {
     const task = await repo.findTask(tx, { id, AND: [visibleTo(userId)] });

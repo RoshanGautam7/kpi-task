@@ -1,6 +1,6 @@
 import { Link } from 'react-router';
 import { Avatar } from '@/components/ui/Avatar';
-import { formatDateTime } from '@/features/account/format';
+import { formatDateTime } from '@/lib/dates';
 import { find, TASK_STATUSES } from './constants';
 
 const status = (value) => find(TASK_STATUSES, value)?.label ?? value;

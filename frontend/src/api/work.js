@@ -5,6 +5,8 @@ import { authDownload, authFetch } from './session';
 const get = (path, params) => authFetch(`${path}${query(params)}`);
 const send = (method, path, body = {}) => authFetch(path, { method, body });
 
+export const getCheckins = (params) => get('/checkins', params);
+export const sendHeartbeat = () => send('POST', '/checkins/heartbeat');
 export const getKpi = (params) => get('/kpi', params);
 export const getDashboard = (params) => get('/dashboard', params);
 

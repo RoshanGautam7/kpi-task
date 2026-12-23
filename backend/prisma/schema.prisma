@@ -39,13 +39,14 @@ model User {
   loginEvents LoginEvent[]
   auditLogs   AuditLog[]    @relation("AuditActor")
 
-  createdProjects Project[]       @relation("ProjectCreator")
+  createdProjects Project[]         @relation("ProjectCreator")
   projects        ProjectMember[]
-  createdTasks    Task[]          @relation("TaskCreator")
+  createdTasks    Task[]            @relation("TaskCreator")
   assignments     TaskAssignee[]
   comments        Comment[]
   activities      Activity[]
   attachments     Attachment[]
+  activityDays    UserActivityDay[]
 
   @@map("users")
 }
@@ -303,4 +304,18 @@ model AttachmentContent {
   data         Bytes
 
   @@map("attachment_contents")
+}
+
+/// One row per person per day (Nepal date) on which they used the app.
+model UserActivityDay {
+  userId        String   @map("user_id") @db.Uuid
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  day           DateTime @db.Date
+  firstSeenAt   DateTime @map("first_seen_at") @db.Timestamptz(3)
+  lastSeenAt    DateTime @map("last_seen_at") @db.Timestamptz(3)
+  activeSeconds Int      @default(0) @map("active_seconds")
+
+  @@id([userId, day])
+  @@index([day])
+  @@map("user_activity_days")
 }

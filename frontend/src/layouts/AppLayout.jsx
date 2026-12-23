@@ -5,9 +5,11 @@ import { Sidebar } from '@/components/layout/Sidebar';
 import { SidebarNav } from '@/components/layout/SidebarNav';
 import { Topbar } from '@/components/layout/Topbar';
 import { Drawer } from '@/components/ui/Drawer';
+import { useHeartbeat } from '@/features/checkins/useHeartbeat';
 
 export function AppLayout() {
   const [menuOpen, setMenuOpen] = useState(false);
+  useHeartbeat();
 
   return (
     <div className="min-h-dvh lg:grid lg:grid-cols-[16rem_minmax(0,1fr)]">

@@ -1,6 +1,7 @@
 import { createBrowserRouter } from 'react-router';
 import { RequireAnonymous, RequireAuth } from '@/components/auth/guards';
 import { AccountPage } from '@/features/account/AccountPage';
+import { CheckinsPage } from '@/features/checkins/CheckinsPage';
 import { LoginPage } from '@/features/auth/LoginPage';
 import { KpiPage } from '@/features/kpi/KpiPage';
 import { ProjectPage } from '@/features/projects/ProjectPage';
@@ -18,6 +19,7 @@ const appChildren = [
   { path: 'projects/:projectId', element: <ProjectPage /> },
   { path: 'tasks', element: <MyTasksPage /> },
   { path: 'kpi', element: <KpiPage /> },
+  { path: 'checkins', element: <CheckinsPage /> },
   { path: 'team', element: <TeamPage /> },
   { path: 'account', element: <AccountPage /> },
 ];

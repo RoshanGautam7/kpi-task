@@ -64,6 +64,30 @@ async function stubWork(page) {
       'auth/csrf': { csrfToken: 'test-csrf' },
       'auth/refresh': { accessToken: 'test-access', user: me },
       'team/members': { items: [me, teammate, outsider] },
+      'checkins/heartbeat': null,
+      checkins: {
+        period: 'today',
+        from: '2030-01-10',
+        to: '2030-01-10',
+        people: [
+          {
+            person: me,
+            online: false,
+            // 09:15 and 17:40 in Nepal.
+            lastSeenAt: '2030-01-10T11:55:00.000Z',
+            lastLoginAt: '2030-01-10T03:30:00.000Z',
+            activeSeconds: 8040,
+            days: [
+              {
+                day: '2030-01-10',
+                firstSeenAt: '2030-01-10T03:30:00.000Z',
+                lastSeenAt: '2030-01-10T11:55:00.000Z',
+                activeSeconds: 8040,
+              },
+            ],
+          },
+        ],
+      },
       kpi: {
         period: 'month',
         from: '2030-01-01',
@@ -266,6 +290,20 @@ test('a new project does not offer your own name', async ({ page }) => {
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByRole('checkbox', { name: 'Team Mate' })).not.toBeChecked();
   await expect(dialog.getByRole('checkbox', { name: 'Founder' })).toHaveCount(0);
+});
+
+test.describe('on a device set to another timezone', () => {
+  test.use({ timezoneId: 'America/New_York' });
+
+  test('check-ins are shown in Nepal time, and opening the app signals', async ({ page }) => {
+    const signal = page.waitForRequest((request) => request.url().endsWith('/checkins/heartbeat'));
+    await page.goto('/checkins');
+    expect((await signal).method()).toBe('POST');
+
+    await expect(page.getByText('2h 14m')).toBeVisible();
+    await expect(page.getByText(/Checked in 9:15.AM to 5:40.PM/)).toBeVisible();
+    expect(await overflow(page)).toBeLessThanOrEqual(0);
+  });
 });
 
 test('the board scrolls inside the page and cards can be dragged', async ({ page, isMobile }) => {
